@@ -8,6 +8,19 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.0.6',
+    date: '2026-12-15',
+    title: 'Nuum Lab · Gestión de Impresión',
+    items: [
+      'Nuevo nombre: Nuum Lab · Gestión de Impresión.',
+      'Calculadora: arrastra el 3MF a la calculadora y se rellenan horas, gramos y el filamento de cada color con el precio de tus bobinas.',
+      'Si el 3MF no está laminado, el tiempo sale aproximado (te avisa).',
+      'Botón «Limpiar calculadora»: deja en blanco los datos de la pieza; tu perfil no se toca.',
+      'Pedidos solo lo ve el administrador. Los usuarios ven Calculadora y Filamento.',
+      'Al abrir, la U de Nuum se arma en grande.'
+    ]
+  },
+  {
     version: '0.0.5',
     date: '2026-12-15',
     title: 'Solo un administrador',

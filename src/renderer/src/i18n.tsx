@@ -8,7 +8,7 @@ type Dict = Record<string, string>
 // Tüm arayüz metinleri. Anahtarlar alan-öneki ile gruplanmıştır.
 const EN: Dict = {
   'app.title': 'Nuum Lab',
-  'app.subtitle': 'Orders · Prices · Filament',
+  'app.subtitle': 'Print management',
   'nav.groupShop': 'Workshop',
   'nav.groupFilament': 'Filament',
   'nav.orders': 'Orders',
@@ -572,7 +572,7 @@ const EN: Dict = {
 
 const ES: Dict = {
   "app.title": "Nuum Lab",
-  "app.subtitle": "Pedidos · Precios · Filamento",
+  "app.subtitle": "Gestión de Impresión",
   "nav.groupShop": "Taller",
   "nav.groupFilament": "Filamento",
   "nav.orders": "Pedidos",

@@ -396,7 +396,7 @@ function createWindow(): void {
     show: false,
     backgroundColor: '#f4efe6',
     autoHideMenuBar: true,
-    title: 'Nuum Lab',
+    title: 'Nuum Lab · Gestión de Impresión',
     // In dev, point the taskbar/window icon at the generated PNG (packaged builds use the embedded exe icon)
     icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
     webPreferences: {
@@ -793,7 +793,7 @@ app.whenReady().then(() => {
   // Si el administrador manda la cuenta a la papelera, la app se cierra para ese usuario en pocos minutos.
   setInterval(() => { void refreshAccount() }, 5 * 60_000)
   registerIpc()
-  const appMenu = Menu.buildFromTemplate([{ label: 'Ayuda', submenu: [{ label: 'Buscar actualizaciones…', click: () => { void checkForAppUpdates(true) } }, { type: 'separator' }, { label: 'Acerca de Nuum Lab', click: () => { if (mainWindow) void dialog.showMessageBox(mainWindow, { title: 'Nuum Lab', message: `Nuum Lab ${app.getVersion()}`, buttons: ['Aceptar'] }) } }] }])
+  const appMenu = Menu.buildFromTemplate([{ label: 'Ayuda', submenu: [{ label: 'Buscar actualizaciones…', click: () => { void checkForAppUpdates(true) } }, { type: 'separator' }, { label: 'Acerca de Nuum Lab', click: () => { if (mainWindow) void dialog.showMessageBox(mainWindow, { title: 'Nuum Lab', message: `Nuum Lab · Gestión de Impresión ${app.getVersion()}`, buttons: ['Aceptar'] }) } }] }])
   Menu.setApplicationMenu(appMenu)
   createWindow()
 

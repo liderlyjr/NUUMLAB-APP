@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.6] - 2026-12-15 (pruebas)
+
+### Cambiado
+- Nombre visible: «Nuum Lab · Gestión de Impresión» (productName sigue siendo «Nuum Lab» para no mover la carpeta de datos).
+- Calculadora: zona para arrastrar el 3MF (también si se suelta en cualquier parte de la ventana estando en la calculadora), filamento por color con `spoolForFilament` (una bobina → esa bobina; varias → precio medio ponderado `mix:<€/kg>`), tiempo aproximado en 3MF sin laminar, botón «Limpiar calculadora».
+- Pedidos y su resumen solo para el administrador.
+- Pantalla de arranque: la U se dibuja y se rellena, más grande.
+
 ## [0.0.5] - 2026-12-15 (pruebas)
 
 ### Seguridad

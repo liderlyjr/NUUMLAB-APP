@@ -378,3 +378,14 @@ svg circle { transition: r 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
   --c-bambu-light: 220 220 226;
   --c-bambu-dark: 176 176 186;
 }
+
+/* Arranque: la U de Nuum se arma (contorno que se dibuja y relleno que sube capa a capa). */
+.splash-u { animation: splashLogo 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.splash-u-trazo { stroke-dasharray: 1; stroke-dashoffset: 1; animation: uTrazo 1.3s cubic-bezier(0.6, 0, 0.3, 1) 0.15s forwards; }
+.splash-u-relleno { clip-path: inset(100% 0 0 0); animation: uRelleno 0.8s cubic-bezier(0.3, 0, 0.2, 1) 1.15s forwards; }
+.splash-text { animation-delay: 1.4s; }
+@keyframes uTrazo { to { stroke-dashoffset: 0; } }
+@keyframes uRelleno { to { clip-path: inset(0 0 0 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .splash-u-trazo, .splash-u-relleno, .splash-u { animation: none; stroke-dashoffset: 0; clip-path: none; }
+}

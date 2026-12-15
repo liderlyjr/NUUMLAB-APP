@@ -213,7 +213,11 @@ function estimateProject(zip: ZipEntries): JobPlate[] {
         color: normalizeHex(colours[ext - 1] ?? colours[0]),
         grams: Math.round(g * 10) / 10
       }))
-      return { index, grams: Math.round(filaments.reduce((a, f) => a + f.grams, 0) * 10) / 10, filaments }
+      const grams = Math.round(filaments.reduce((a, f) => a + f.grams, 0) * 10) / 10
+      // Tiempo aproximado sin laminar (A1, 0,2 mm, perfil estándar): calentar ~8 min + ~2,6 min por gramo,
+      // más cada cambio de color con el AMS (~1,5 min por capa con varios colores no se sabe: se suma 1 min/g extra).
+      const minutes = Math.round(8 + grams * 2.6 + (filaments.length > 1 ? grams * 1 : 0))
+      return { index, grams, minutes, filaments }
     })
 }
 

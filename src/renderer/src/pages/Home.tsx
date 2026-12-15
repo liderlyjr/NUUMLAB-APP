@@ -32,7 +32,7 @@ function Section({ icon: Icon, title, action, onAction, children }: { icon: Reac
   )
 }
 
-export function Home({ go, account }: { go: Go; account: AccountState | null }): React.JSX.Element {
+export function Home({ go, account, admin }: { go: Go; account: AccountState | null; admin: boolean }): React.JSX.Element {
   const { data, ams } = useData()
   const [calc, setCalc] = useState<CalcState | null>(null)
   const [orders, setOrders] = useState<OrderSummary | null>(null)
@@ -89,7 +89,7 @@ export function Home({ go, account }: { go: Go; account: AccountState | null }):
         <div>
           <div className="text-2xl font-bold">{saludo}{nombre ? `, ${nombre}` : ''}</div>
           <div className="text-sm text-gray-500 mt-1">
-            {ps.length ? `${ps.length - count('hecho')} pedidos abiertos · ` : ''}
+            {admin && ps.length ? `${ps.length - count('hecho')} pedidos abiertos · ` : ''}
             {spools.length} bobinas · {(total / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} kg de filamento
             {printing && ams.print?.percent !== undefined ? ` · imprimiendo al ${ams.print.percent} %` : ''}
           </div>
@@ -103,14 +103,14 @@ export function Home({ go, account }: { go: Go; account: AccountState | null }):
         )}
       </div>
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <BigStat icon={ClipboardList} label="Pedidos pendientes" value={String(ps.length - count('hecho'))} sub={orders ? `${count('diseno')} en diseño · ${count('imprimiendo')} imprimiendo · ${hechosMes} hechos este mes` : 'Abre Pedidos una vez para verlos aquí'} />
+      <div className={`grid grid-cols-2 gap-4 ${admin ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+        {admin && <BigStat icon={ClipboardList} label="Pedidos pendientes" value={String(ps.length - count('hecho'))} sub={orders ? `${count('diseno')} en diseño · ${count('imprimiendo')} imprimiendo · ${hechosMes} hechos este mes` : 'Abre Pedidos una vez para verlos aquí'} />}
         <BigStat icon={Scale} label="Filamento en stock" value={`${(total / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 })} kg`} sub={`${spools.length} bobinas`} />
         <BigStat icon={AlertTriangle} label="Poco stock" value={String(low.length)} sub={`≤ ${data.settings.lowStockThreshold} g`} tone={low.length ? 'warn' : undefined} />
         <BigStat icon={TrendingDown} label="Gasto en filamento este mes" value={euro(month?.eur ?? 0)} sub={`${month?.grams ?? 0} g · ${month?.prints ?? 0} impresiones`} />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+      <div className={`grid grid-cols-1 gap-4 ${admin ? 'xl:grid-cols-3' : 'xl:grid-cols-2'}`}>
         <Section icon={CalcIcon} title="Calculadora" action="Abrir" onAction={() => go('calc')}>
           {productos.length ? (
             <ul className="divide-y divide-ink-700/50">
@@ -131,7 +131,7 @@ export function Home({ go, account }: { go: Go; account: AccountState | null }):
           {perfil && <p className="mt-3 text-[11px] text-gray-500">Perfil «{perfil.nombre}» · precios con la luz del perfil.</p>}
         </Section>
 
-        <Section icon={ClipboardList} title="Pedidos" action="Ver todos" onAction={() => go('pedidos')}>
+        {admin && <Section icon={ClipboardList} title="Pedidos" action="Ver todos" onAction={() => go('pedidos')}>
           {orders ? (
             <>
               <div className="flex flex-wrap gap-2 mb-3">
@@ -162,7 +162,7 @@ export function Home({ go, account }: { go: Go; account: AccountState | null }):
           ) : (
             <p className="text-sm text-gray-500">Se cargan al abrir la pestaña Pedidos con tu sesión de Claude. Después aparecen aquí solos.</p>
           )}
-        </Section>
+        </Section>}
 
         <Section icon={Boxes} title="Filamento" action="Ir al panel" onAction={() => go('panel')}>
           <div className="text-xs text-gray-500 mb-2 flex items-center gap-1.5">

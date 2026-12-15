@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { sugerirDescuentos, type TramoDescuento } from '../lib/calc'
-import { Minus, Plus, FileUp, Save, Receipt, Trash2, Download, X, Zap } from 'lucide-react'
+import { Minus, Plus, FileUp, Save, Receipt, Trash2, Download, X, Zap, Eraser } from 'lucide-react'
 import { useData } from '../state'
+import { spoolForFilament } from '../../../shared/print-job'
+import type { Spool } from '../../../shared/types'
 import { LOCKUP } from '../lib/lockup'
 import {
   calcular, num, NUEVOS, BASE_PERFIL, BASE_FORM, parteBase,
@@ -43,6 +45,14 @@ export function Calculator(): React.JSX.Element {
     try { return JSON.parse(localStorage.getItem(LUZ_KEY) || 'null') } catch { return null }
   })
   const [msg, setMsg] = useState('')
+  const [arrastrando, setArrastrando] = useState(false)
+  const leerRef = useRef<(file?: File) => Promise<void>>(async () => {})
+  useEffect(() => {
+    // Un 3MF soltado en cualquier parte de la ventana mientras estás en la calculadora se lee aquí.
+    const on = (e: Event): void => { const file = (e as CustomEvent<File>).detail; if (file) void leerRef.current(file) }
+    window.addEventListener('nuum:calc-file', on)
+    return () => window.removeEventListener('nuum:calc-file', on)
+  }, [])
   const [recibo, setRecibo] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
   const saveTimer = useRef<number>()
@@ -94,7 +104,9 @@ export function Calculator(): React.JSX.Element {
 
   if (!st) return <div className="text-sm text-gray-500">Cargando la calculadora…</div>
   const f = st.form
-  const mat = materiales.find((m) => m.key === f.material)
+  const mix = f.material?.startsWith('mix:') ? [{ key: f.material, label: 'Colores del 3MF · ' + (f.mezcla || 'varias bobinas'), perKg: Number(f.material.slice(4)) || 0 }] : []
+  const materialesTodos = [...mix, ...materiales]
+  const mat = materialesTodos.find((m) => m.key === f.material)
   const cur = perfil.moneda || 'EUR'
   const usaAuto = perfil.luzModo === 'auto' && cur === 'EUR' && !!luz
   const kwh = usaAuto ? luz!.eurKwh : num(perfil.kwh)
@@ -163,6 +175,13 @@ export function Calculator(): React.JSX.Element {
   }
 
   // ── 3MF: horas y gramos de Bambu Studio ──
+  leerRef.current = (file?: File) => leer3mf(file)
+  const limpiar = (): void => {
+    if (!st) return
+    update({ form: { ...st.form, nombre: '', cantidad: '1', horas: '', minutos: '', gramos: '', extra: '', trabajo: '', prep: '', fijo: '', envio: '', gTotal: '', material: '', mezcla: '', partes: [{ n: '', h: '', m: '', g: '', p: '1' }] } })
+    setMsg('Calculadora limpia: rellena los datos de la nueva pieza.')
+  }
+
   const leer3mf = async (file?: File): Promise<void> => {
     const res = file ? await window.api.readJobFile(file) : await window.api.pickJob()
     if (!res) return
@@ -173,14 +192,37 @@ export function Calculator(): React.JSX.Element {
     const est = job.source === 'estimate' ? ' (aproximado: el 3MF no está laminado)' : ''
     const sinTiempo = plates.some((p) => !p.minutes)
     const nombre = f.nombre.trim() ? f.nombre : job.name.replace(/\.(3mf|gcode)$/i, '')
+    // Filamento por color: cada color del 3MF se busca en tu inventario (tipo + color más parecido).
+    const usados = new Map<string, { spool?: Spool; grams: number; color?: string; type?: string }>()
+    for (const pl of plates) for (const fi of pl.filaments) {
+      const sp = spoolForFilament(fi, data.spools)
+      const k = sp ? sp.id : `${fi.type}|${fi.color}`
+      const u = usados.get(k) ?? { spool: sp, grams: 0, color: fi.color, type: fi.type }
+      u.grams += fi.grams
+      usados.set(k, u)
+    }
+    const lista = [...usados.values()]
+    const totalG = lista.reduce((a, u) => a + u.grams, 0)
+    const precioPerfil = num(perfil.pkg) / 1000
+    let material = f.material
+    let mezcla = f.mezcla
+    const conPrecio = (u: { spool?: Spool }): boolean => !!(u.spool?.priceEUR && u.spool.netWeightG)
+    if (lista.length === 1 && lista[0].spool && conPrecio(lista[0])) material = 'spool:' + lista[0].spool.id
+    else if (lista.length > 1 && totalG > 0 && lista.some(conPrecio)) {
+      const eur = lista.reduce((a, u) => a + u.grams * (conPrecio(u) ? u.spool!.priceEUR! / u.spool!.netWeightG : precioPerfil), 0)
+      material = 'mix:' + (Math.round((eur / totalG) * 1000 * 100) / 100)
+      mezcla = lista.map((u) => `${u.spool ? `${u.spool.brand} ${u.spool.material} ${u.spool.colorName}` : `${u.type ?? '?'} ${u.color ?? ''} (sin bobina)`} ${Math.round(u.grams)} g`).join(' + ')
+    }
+    const colores = lista.map((u) => (u.spool ? `${u.spool.colorName} (${u.spool.brand})` : `${u.color ?? '?'} sin bobina en el inventario`)).join(', ')
     if (plates.length === 1) {
       const m = plates[0].minutes ?? 0
-      update({ form: { ...f, nombre, modo: f.modo === 'partes' ? 'pieza' : f.modo, horas: String(Math.floor(m / 60)), minutos: String(Math.round(m % 60)), gramos: coma(plates[0].grams) } })
+      update({ form: { ...f, nombre, material, mezcla, modo: f.modo === 'partes' ? 'pieza' : f.modo, horas: String(Math.floor(m / 60)), minutos: String(Math.round(m % 60)), gramos: coma(plates[0].grams) } })
     } else {
       const partes: Parte[] = plates.map((p, i) => ({ n: p.name || 'Placa ' + (i + 1), h: String(Math.floor((p.minutes ?? 0) / 60)), m: String(Math.round((p.minutes ?? 0) % 60)), g: coma(p.grams), p: '1' }))
-      update({ form: { ...f, nombre, modo: 'partes', gModo: 'partes', partes } })
+      update({ form: { ...f, nombre, material, mezcla, modo: 'partes', gModo: 'partes', partes } })
     }
-    setMsg(`Leído «${job.name}»: ${plates.length} ${plates.length === 1 ? 'placa' : 'placas'}${est}.${sinTiempo ? ' Este archivo no trae el tiempo: ponlo a mano.' : ''}`)
+    const tiempoTxt = sinTiempo ? ' No trae el tiempo: ponlo a mano.' : job.source === 'estimate' ? ' El tiempo también es aproximado: lamina en Bambu Studio y guarda el proyecto para tener el real.' : ''
+    setMsg(`Leído «${job.name}»: ${plates.length} ${plates.length === 1 ? 'placa' : 'placas'}${est}. Filamento: ${colores || 'sin datos de color'}.${tiempoTxt}`)
   }
 
   // ── Recibo ──
@@ -277,7 +319,19 @@ export function Calculator(): React.JSX.Element {
         <section className="card p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="font-semibold text-bambu">Datos de impresión</h2>
-            <button className="btn-ghost !py-1.5" onClick={() => void leer3mf()}><FileUp size={15} /> Leer un 3MF</button>
+            <div className="flex gap-2">
+              <button className="btn-ghost !py-1.5" onClick={limpiar} title="Deja en blanco los datos de la pieza (el perfil no se toca)"><Eraser size={15} /> Limpiar calculadora</button>
+            </div>
+          </div>
+          <div
+            className={`mb-4 rounded-xl border-2 border-dashed px-4 py-4 text-center text-sm cursor-pointer transition-colors ${arrastrando ? 'border-bambu bg-bambu/10 text-bambu' : 'border-ink-600 text-gray-500 hover:border-bambu/60'}`}
+            onClick={() => void leer3mf()}
+            onDragEnter={(e) => { e.preventDefault(); setArrastrando(true) }}
+            onDragLeave={() => setArrastrando(false)}
+            onDrop={() => setArrastrando(false)}
+          >
+            <FileUp size={18} className="inline mr-1.5 -mt-0.5" />
+            {arrastrando ? 'Suelta el archivo para leerlo' : 'Arrastra aquí tu 3MF de Bambu Studio (o haz clic para buscarlo). Rellena horas, gramos y el filamento de cada color.'}
           </div>
           <div className="flex flex-wrap gap-2 mb-4">
             {([['pieza', 'Son de 1 pieza'], ['tanda', 'Son de una placa con varias'], ['pack', 'Pack de varias piezas'], ['partes', 'Va por partes (placas separadas)']] as [Modo, string][]).map(([m, l]) => (
@@ -345,7 +399,7 @@ export function Calculator(): React.JSX.Element {
           <label><span className="label">Filamento usado</span>
             <select className="input" value={mat ? f.material : ''} onChange={(e) => setF('material', e.target.value)}>
               <option value="">Precio a mano del perfil · {precio3(num(perfil.pkg), cur)}/kg</option>
-              {materiales.map((m) => <option key={m.key} value={m.key}>{m.label} · {precio3(m.perKg, cur)}/kg</option>)}
+              {materialesTodos.map((m) => <option key={m.key} value={m.key}>{m.label} · {precio3(m.perKg, cur)}/kg</option>)}
             </select></label>
           <p className="text-xs text-gray-500 mt-2">
             {materiales.length ? 'El precio sale de lo que pagaste por tus bobinas. Si cambias el precio de una bobina en el inventario, aquí se actualiza solo.' : 'Pon el precio a tus bobinas en el inventario para elegirlas aquí.'}

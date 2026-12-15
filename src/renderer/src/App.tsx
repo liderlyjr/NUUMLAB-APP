@@ -31,7 +31,7 @@ type Page = 'inicio' | 'usuarios' | 'pedidos' | 'calc' | 'panel' | 'envanter' | 
 const NAV_ALL: { id: Page; key: string; titleKey: string; icon: React.ElementType; group?: string; admin?: boolean }[] = [
   { id: 'inicio', key: 'nav.home', titleKey: 'title.home', icon: HomeIcon },
   { id: 'calc', key: 'nav.calc', titleKey: 'title.calc', icon: CalcIcon, group: 'nav.groupShop' },
-  { id: 'pedidos', key: 'nav.orders', titleKey: 'title.orders', icon: ClipboardList },
+  { id: 'pedidos', key: 'nav.orders', titleKey: 'title.orders', icon: ClipboardList, admin: true },
   { id: 'panel', key: 'nav.dashboard', titleKey: 'title.dashboard', icon: LayoutDashboard, group: 'nav.groupFilament' },
   { id: 'envanter', key: 'nav.inventory', titleKey: 'title.inventory', icon: Boxes },
   { id: 'katalog', key: 'nav.catalog', titleKey: 'title.catalog', icon: Palette },
@@ -54,7 +54,7 @@ export default function App(): React.JSX.Element {
   const [usersOpened, setUsersOpened] = useState(false)
   useEffect(() => { if (page === 'usuarios') setUsersOpened(true) }, [page])
   // Pedidos se carga en segundo plano desde el principio: así el Inicio puede mostrar su resumen.
-  const ordersOpened = !!account?.user
+  const ordersOpened = !!account?.user && isAdmin
   const { ams, loaded, data, tourOpen, endTour } = useData()
   const { t } = useI18n()
   const { toggle } = useTheme()
@@ -150,6 +150,8 @@ export default function App(): React.JSX.Element {
     e.preventDefault()
     const f = e.dataTransfer.files[0]
     if (f && /\.(3mf|gcode)$/i.test(f.name)) {
+      // En la calculadora el archivo es para calcular el precio; en el resto, para comprobar el filamento.
+      if (page === 'calc') { window.dispatchEvent(new CustomEvent('nuum:calc-file', { detail: f })); return }
       setPage('panel')
       queueJobFile(f)
     }
@@ -240,7 +242,7 @@ export default function App(): React.JSX.Element {
           </div>
         )}
         <div key={page} className={page === 'pedidos' || page === 'usuarios' ? 'hidden' : 'flex-1 overflow-y-auto px-8 py-6 fade-in'}>
-          {page === 'inicio' && <Home go={(p) => setPage(p)} account={account} />}
+          {page === 'inicio' && <Home go={(p) => setPage(p)} account={account} admin={isAdmin} />}
           {page === 'calc' && <Calculator />}
           {page === 'panel' && <Dashboard />}
           {page === 'envanter' && <Inventory />}

@@ -50,6 +50,8 @@ export interface Form {
   material: string
   /** Ganancia mínima por pieza al hacer descuentos, en % del coste */
   margenMin: string
+  /** Colores del último 3MF y sus bobinas (cuando material = 'mix:<€/kg>') */
+  mezcla?: string
 }
 
 export type Producto = Form & { id: string }
