@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.0.4] - 2026-12-15 (pruebas)
+
+### Arreglado
+- Luz automática (PVPC): las peticiones van por `net.fetch` de Electron (como un navegador), con reintento por horas y respaldo en el archivo público diario de ESIOS (archivo 70).
+
 ## [0.0.3] - 2026-12-15 (pruebas)
 
 ### Añadido

@@ -8,6 +8,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.0.4',
+    date: '2026-12-15',
+    title: 'Precio de la luz automático arreglado',
+    items: [
+      'Calculadora: el precio de la luz (PVPC) se vuelve a leer solo. Si Red Eléctrica no responde, se prueba con el archivo diario de ESIOS.',
+      'Primera versión que te llega sola por actualización automática.'
+    ]
+  },
+  {
     version: '0.0.3',
     date: '2026-12-15',
     title: 'Descuentos por cantidad y actualizaciones solas',
