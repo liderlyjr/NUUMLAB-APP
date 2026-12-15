@@ -1,6 +1,6 @@
 {
   "name": "nuumlab-app",
-  "version": "1.0.0",
+  "version": "0.0.1",
   "description": "Nuum Lab: pedidos, calculadora de precios y control de filamento en una sola app",
   "main": "./out/main/index.js",
   "author": "Nuum Lab",
@@ -51,7 +51,7 @@
     "vite": "^5.4.11"
   },
   "build": {
-    "appId": "com.nuumlab.controlfilamento",
+    "appId": "com.nuumlab.app",
     "productName": "Nuum Lab",
     "directories": {
       "output": "dist",
@@ -93,7 +93,7 @@
       {
         "provider": "github",
         "owner": "liderlyjr",
-        "repo": "control-filamento-bambu-studio"
+        "repo": "NUUMLAB-APP"
       }
     ]
   },

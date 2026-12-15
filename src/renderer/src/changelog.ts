@@ -8,16 +8,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '1.0.0',
+    version: '0.0.1',
     date: '2026-12-15',
-    title: 'Nuum Lab: todo en una sola app',
+    title: 'Nuum Lab: primera versión de prueba',
     items: [
       'La app pasa a llamarse Nuum Lab y junta pedidos, calculadora y filamento.',
       'Pedidos: tu página de pedidos de claude.ai dentro de la app; «Enviar a Claude» funciona como siempre (la primera vez inicia sesión).',
       'Calculadora de precios con todo lo de la web: perfiles, luz automática, plataforma, descuentos, packs, piezas por partes, productos guardados y recibo.',
       'El precio del filamento sale de lo que pagaste por tus bobinas.',
       'Arrastra un 3MF a la calculadora y se ponen solos el tiempo y los gramos de cada placa.',
-      'Tus ajustes, inventario e impresora se conservan.'
+      'Tus ajustes, inventario e impresora se copian de la app de filamento.',
+      'Versión de pruebas: no se actualiza sola y convive con la app de filamento (no las abras a la vez).'
     ]
   },
   {

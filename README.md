@@ -2,7 +2,7 @@
 
 **Pedidos, calculadora de precios y control de filamento en una sola app de escritorio.**
 
-> Código privado. Las versiones (instalador y actualizaciones automáticas) se publican en el repo público `liderlyjr/control-filamento-bambu-studio`, del que se actualiza la app.
+> Código privado. Versiones 0.0.x = pruebas: no se actualizan solas.
 
 Nuum Lab desarrolla y mantiene esta aplicación independiente para usuarios de impresión 3D. No está afiliada, respaldada ni patrocinada por Bambu Lab.
 

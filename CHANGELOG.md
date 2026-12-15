@@ -1,9 +1,9 @@
 # Changelog
 
-## [1.0.0] - 2026-12-15
+## [0.0.1] - 2026-12-15 (pruebas)
 
 ### Añadido
-- La app pasa a llamarse **Nuum Lab** (pedidos + calculadora + filamento). Sustituye a «Nuum Lab · Control de Filamento» al actualizarse (mismo appId) y copia sus datos la primera vez.
+- La app pasa a llamarse **Nuum Lab** (pedidos + calculadora + filamento). Versión de pruebas: se instala aparte (appId com.nuumlab.app), copia los datos de «Nuum Lab · Control de Filamento» la primera vez y no busca actualizaciones.
 - **Pedidos**: la página de pedidos de claude.ai dentro de la app (`<webview>` con sesión propia `persist:claude`); «Enviar a Claude» sigue avisando a Claude.
 - **Calculadora de precios**: la calculadora web completa en React (`src/renderer/src/lib/calc.ts`), con el precio por kg de las bobinas del inventario, lectura de 3MF (horas y gramos por placa), luz PVPC automática de Red Eléctrica y recibo en imagen. Perfiles y productos en `nuum-calculadora.json` junto al inventario de Drive.
 

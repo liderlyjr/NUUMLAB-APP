@@ -31,6 +31,11 @@ let updateCheckInProgress = false
 
 async function checkForAppUpdates(manual = false): Promise<void> {
   if (!app.isPackaged || updateCheckInProgress) return
+  // Versiones de prueba (0.0.x): no se buscan actualizaciones; Claude deja cada versión nueva en tu PC.
+  if (app.getVersion().startsWith('0.0.')) {
+    if (manual && mainWindow) await dialog.showMessageBox(mainWindow, { type: 'info', title: 'Actualizaciones', message: `Nuum Lab ${app.getVersion()} es una versión de pruebas.`, detail: 'Las versiones de prueba no se actualizan solas: Claude te deja cada versión nueva en tu PC.' })
+    return
+  }
   updateCheckInProgress = true
   try {
     const result = await autoUpdater.checkForUpdates()
