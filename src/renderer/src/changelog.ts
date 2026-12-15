@@ -8,6 +8,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.0.8',
+    date: '2026-12-15',
+    title: 'QR de bobinas que funcionan',
+    items: [
+      'El QR de cada etiqueta lleva la ficha de la bobina: marca, material, color, peso, temperaturas, secado y precio. Escanéalo con el móvil y la ves sin abrir nada.',
+      'Nuevo botón «Escanear» en Inventario: enseña la etiqueta a la cámara del PC y se abre esa bobina con lo que queda.',
+      'También funciona con un lector de QR USB o pegando el texto del QR en la app.'
+    ]
+  },
+  {
     version: '0.0.7',
     date: '2026-12-15',
     title: 'Tus datos, en tu cuenta',

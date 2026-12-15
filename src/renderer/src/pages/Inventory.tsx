@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, Minus, Search, PackageOpen, Package, Lock, History, LayoutGrid, List, ArrowRight, Thermometer, Bed, Wind, Droplets, Box, QrCode, BadgeCheck } from 'lucide-react'
+import { Plus, Pencil, Trash2, Minus, Search, PackageOpen, Package, Lock, History, LayoutGrid, List, ArrowRight, Thermometer, Bed, Wind, Droplets, Box, QrCode, ScanLine, BadgeCheck } from 'lucide-react'
 import { useData } from '../state'
 import { useToast } from '../components/Toast'
 import { usePersisted } from '../lib/prefs'
@@ -481,6 +481,20 @@ export function Inventory(): React.JSX.Element {
     return () => window.removeEventListener('nuum:new-spool', onNew)
   }, [])
   const [editing, setEditing] = useState<Spool | null>(null)
+  const toast = useToast()
+  // Bobina escaneada (QR de su etiqueta): se abre su ficha.
+  useEffect(() => {
+    const onOpen = (e: Event): void => {
+      const id = String((e as CustomEvent<string>).detail ?? '')
+      const s = data.spools.find((x) => x.id === id)
+      setQ('')
+      if (!s) { toast.notify('Ese QR es de una bobina que ya no está en tu inventario.'); return }
+      setEditing(s); setModalOpen(true)
+      toast.notify(`Bobina escaneada: ${s.brand} ${s.material} · ${s.colorName} · quedan ${Math.round(s.remainingG)} g`, s.colorHex)
+    }
+    window.addEventListener('nuum:open-spool', onOpen)
+    return () => window.removeEventListener('nuum:open-spool', onOpen)
+  }, [data.spools])
   const [usingSpool, setUsingSpool] = useState<Spool | null>(null)
   const [historySpool, setHistorySpool] = useState<Spool | null>(null)
   const [openConfirm, setOpenConfirm] = useState<Spool | null>(null)
@@ -643,6 +657,7 @@ export function Inventory(): React.JSX.Element {
           <button className={`px-2.5 py-1.5 ${view === 'list' ? 'bg-bambu text-on-bambu' : 'text-gray-500'}`} title={t('inv.viewList')} onClick={() => setView('list')}><List size={15} /></button>
         </div>
         <button className="btn-ghost py-1.5" title={t('lab.hint')} onClick={() => void printLabels(filtered.map((x) => x.id))}><QrCode size={15} /> {t('lab.button')}</button>
+        <button className="btn-ghost py-1.5" title="Escanea el QR de una etiqueta con la cámara para abrir su bobina" onClick={() => window.dispatchEvent(new Event('nuum:scan'))}><ScanLine size={15} /> Escanear</button>
         <button className="btn-primary py-1.5" onClick={() => { setEditing(null); setModalOpen(true) }}>
           <Plus size={16} /> {t('inv.addSpool')}
         </button>

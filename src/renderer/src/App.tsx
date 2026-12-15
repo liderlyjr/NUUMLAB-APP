@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import nuumLogo from './assets/nuum-logo.svg'
-import { ClipboardList, Calculator as CalcIcon, LayoutDashboard, Boxes, Palette, Compass, History, BarChart3, Search, Plus, FileUp, Sun, FileSpreadsheet, FileText, Sparkles, Keyboard, QrCode, Wand2, Settings as SettingsIcon, Wifi, WifiOff, Home as HomeIcon, Users as UsersIcon, LogIn } from 'lucide-react'
+import { ScanQR } from './components/ScanQR'
+import { ClipboardList, Calculator as CalcIcon, LayoutDashboard, Boxes, Palette, Compass, History, BarChart3, Search, Plus, FileUp, Sun, FileSpreadsheet, FileText, Sparkles, Keyboard, QrCode, ScanLine, Wand2, Settings as SettingsIcon, Wifi, WifiOff, Home as HomeIcon, Users as UsersIcon, LogIn } from 'lucide-react'
 import { useData } from './state'
 import { useI18n } from './i18n'
 import { Dashboard } from './pages/Dashboard'
@@ -84,6 +85,52 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [toggle])
 
+  // QR de las etiquetas: un lector de QR USB "escribe" el texto muy rápido; también vale pegarlo.
+  // Si contiene NUUM:spool:<id>, se abre la ficha de esa bobina.
+  const [scan, setScan] = useState(false)
+  const openScanned = useCallback((text: string): boolean => {
+    const m = /NUUM:spool:([A-Za-z0-9_-]+)/.exec(text)
+    if (!m) return false
+    setPage('envanter')
+    setTimeout(() => window.dispatchEvent(new CustomEvent('nuum:open-spool', { detail: m[1] })), 80)
+    return true
+  }, [])
+  const closeScan = useCallback(() => setScan(false), [])
+  useEffect(() => {
+    const on = (): void => setScan(true)
+    window.addEventListener('nuum:scan', on)
+    return () => window.removeEventListener('nuum:scan', on)
+  }, [])
+  useEffect(() => {
+    const open = openScanned
+    let buf = ''
+    let last = 0
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const onKey = (e: KeyboardEvent): void => {
+      const now = performance.now()
+      if (now - last > 80) buf = ''
+      last = now
+      if (e.key === 'Enter') buf += '\n'
+      else if (e.key.length === 1) buf += e.key
+      else return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (buf.length > 12 && open(buf)) {
+          const el = document.activeElement as HTMLInputElement | null
+          if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) el.blur()
+        }
+        buf = ''
+      }, 150)
+    }
+    const onPaste = (e: ClipboardEvent): void => {
+      const text = e.clipboardData?.getData('text') ?? ''
+      if (open(text)) e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('paste', onPaste, true)
+    return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('paste', onPaste, true); if (timer) clearTimeout(timer) }
+  }, [openScanned])
+
   useEffect(() => {
     if (loaded && !data.settings.setupDone && !data.settings.tourDone) setWizard(true)
   }, [loaded, data.settings.setupDone, data.settings.tourDone])
@@ -109,6 +156,7 @@ export default function App(): React.JSX.Element {
     { id: 'a-theme', group: t('pal.actions'), label: t('kb.theme'), icon: Sun, run: toggle },
     { id: 'a-xlsx', group: t('pal.actions'), label: t('exp.xlsx'), icon: FileSpreadsheet, run: () => { void window.api.exportData('xlsx') } },
     { id: 'a-pdf', group: t('pal.actions'), label: t('exp.pdf'), icon: FileText, run: () => { void window.api.exportData('pdf') } },
+    { id: 'a-scan', group: t('pal.actions'), label: 'Escanear etiqueta (QR)', icon: ScanLine, run: () => setScan(true) },
     { id: 'a-lab', group: t('pal.actions'), label: t('lab.button'), icon: QrCode, run: () => { void window.api.printLabels(data.spools.filter((x) => !x.archived).map((x) => x.id)) } },
     { id: 'a-news', group: t('pal.actions'), label: t('new.title'), icon: Sparkles, run: () => setNews(true) },
     { id: 'a-keys', group: t('pal.actions'), label: t('kb.title'), icon: Keyboard, run: () => setHelp(true) },
@@ -257,6 +305,7 @@ export default function App(): React.JSX.Element {
       <CommandPalette open={pal} onClose={() => setPal(false)} base={paletteBase} openSpool={goInv} />
       <WhatsNew open={news} onClose={() => setNews(false)} />
       {wizard && <SetupWizard onClose={() => setWizard(false)} goSettings={() => setPage('ayarlar')} />}
+      {scan && <ScanQR onClose={closeScan} onText={openScanned} />}
       <Splash ready />
 
       {tourOpen && !wizard && <Tour onNavigate={(p) => setPage(p as Page)} onClose={endTour} />}

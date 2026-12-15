@@ -2,6 +2,12 @@
 
 Cambios relevantes de Nuum Lab. Las versiones 0.0.x son versiones beta de la aplicación independiente Nuum Lab; no deben confundirse con las versiones históricas del proyecto de control de filamento del que procede parte del código.
 
+## [0.0.8] - 2026-12-15
+
+### Cambiado
+- El QR de las etiquetas contiene la ficha legible de la bobina y su código `NUUM:spool:<id>`.
+- Escanear etiquetas con la cámara (jsQR), con lector USB o pegando el texto abre la bobina en Inventario.
+
 ## [0.0.7] - 2026-12-15
 
 ### Cambiado

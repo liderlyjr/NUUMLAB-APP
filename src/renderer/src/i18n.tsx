@@ -600,7 +600,7 @@ const ES: Dict = {
   "inv.allColors": "Todos los colores",
   "inv.exactColor": "Color exacto del fabricante (catálogo)",
   "lab.button": "Etiquetas",
-  "lab.hint": "Imprimir etiquetas con QR de las bobinas que se ven",
+  "lab.hint": "Imprimir etiquetas con QR de las bobinas que se ven. Con el móvil, el QR enseña la ficha de la bobina; en la app, «Escanear» la abre.",
   "lab.done": "{n} etiquetas guardadas: {f}",
   "color.black": "Negro",
   "color.white": "Blanco",
