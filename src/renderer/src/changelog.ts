@@ -8,6 +8,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.0.3',
+    date: '2026-12-15',
+    title: 'Descuentos por cantidad y actualizaciones solas',
+    items: [
+      'Calculadora: «¿Cuánto descuento puedo hacer?» te dice, para 5, 10, 15, 25 y 50 piezas, cuánto puedes rebajar cada una sin que la ganancia baje del mínimo que elijas.',
+      'Ves el precio por pieza, el total y lo que ganas por pieza y en total en cada tramo.',
+      'Un botón pone esos descuentos en tu tabla de descuentos por cantidad.',
+      'Desde esta versión Nuum Lab se actualiza sola, como la app de filamento.'
+    ]
+  },
+  {
     version: '0.0.2',
     date: '2026-12-15',
     title: 'Cuentas y pantalla de Inicio',

@@ -35,11 +35,6 @@ let updateCheckInProgress = false
 
 async function checkForAppUpdates(manual = false): Promise<void> {
   if (!app.isPackaged || updateCheckInProgress) return
-  // Versiones de prueba (0.0.x): no se buscan actualizaciones; Claude deja cada versión nueva en tu PC.
-  if (app.getVersion().startsWith('0.0.')) {
-    if (manual && mainWindow) await dialog.showMessageBox(mainWindow, { type: 'info', title: 'Actualizaciones', message: `Nuum Lab ${app.getVersion()} es una versión de pruebas.`, detail: 'Las versiones de prueba no se actualizan solas: Claude te deja cada versión nueva en tu PC.' })
-    return
-  }
   updateCheckInProgress = true
   try {
     const result = await autoUpdater.checkForUpdates()
@@ -753,6 +748,11 @@ async function captureScreens(win: BrowserWindow): Promise<void> {
     const img = await win.webContents.capturePage()
     writeFileSync(join(dir, `${name}.png`), img.toPNG())
     console.log('captured', name)
+    if (name === 'calculator') {
+      await win.webContents.executeJavaScript(`(function(){const h=[...document.querySelectorAll('h2')].find(e=>e.textContent.includes('descuento')); if(h) h.closest('section').scrollIntoView({block:'end'}); return !!h})()`).catch(() => {})
+      await delay(400)
+      writeFileSync(join(dir, 'calculator-descuentos.png'), (await win.webContents.capturePage()).toPNG())
+    }
   }
   app.quit()
 }

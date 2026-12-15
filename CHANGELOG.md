@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.3] - 2026-12-15 (pruebas)
+
+### Añadido
+- Calculadora: **descuento por cantidad** (`sugerirDescuentos` en `lib/calc.ts`): descuento máximo por tramo que mantiene una ganancia mínima (% del coste, por defecto 40 %), escalera propuesta 5/10/15/20/25 % y botón para pasarla a los descuentos.
+- **Actualizaciones automáticas** desde el repositorio público NUUMLAB-APP (las 0.0.x ya no se saltan la búsqueda).
+
 ## [0.0.2] - 2026-12-15 (pruebas)
 
 ### Añadido

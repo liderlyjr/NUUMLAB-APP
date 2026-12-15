@@ -48,6 +48,8 @@ export interface Form {
   nPl: string
   /** '' = precio a mano del perfil · 'spool:<id>' · 'type:<PLA…>' */
   material: string
+  /** Ganancia mínima por pieza al hacer descuentos, en % del coste */
+  margenMin: string
 }
 
 export type Producto = Form & { id: string }
@@ -58,7 +60,7 @@ export const BASE_PERFIL: Omit<Perfil, 'id'> = {
   error: '5', recargo: '30', plataforma: '15', maquina: '0', tarifa: '0', minimo: '0', iva: '0', comisionFija: '0'
 }
 export const parteBase = (): Parte => ({ n: '', h: '1', m: '0', g: '10', p: '1' })
-export const NUEVOS = { nPack: '5', gModo: 'partes', gTotal: '0', nPl: '2', trabajo: '0', prep: '0', fijo: '0', envio: '0', placa: 'proporcional', material: '' }
+export const NUEVOS = { nPack: '5', gModo: 'partes', gTotal: '0', nPl: '2', trabajo: '0', prep: '0', fijo: '0', envio: '0', placa: 'proporcional', material: '', margenMin: '40' }
 export const BASE_FORM: Form = {
   nombre: '', cantidad: '1', modo: 'pieza', porTanda: '4', horas: '1', minutos: '10', gramos: '17', extra: '0,10', mult: '5', redondeo: '0',
   d1n: '10', d1p: '0', d2n: '25', d2p: '0', d3n: '50', d3p: '0', partes: [parteBase()], ...NUEVOS
@@ -128,4 +130,43 @@ export function calcular({ f, p, kwh, pkg }: Ctx, q: number) {
     inc, sobraPz, nP, hTot, gTot, sobra, pa, n, h, g, mat, luz, des, maq, err, ext, tra, fij, coste, costeT, desc, unit, subtotal,
     envio, iva, total, plat, comis: plat - total, gan, trabajoT, ganH: horas ? gan / horas : 0, placas, veces, entera, conMinimo
   }
+}
+
+// ── Descuento por cantidad ─────────────────────────────────────────────
+export const TRAMOS = [1, 5, 10, 15, 25, 50]
+/** Escalera de descuentos "bonita" que se propone si la ganancia lo permite. */
+const ESCALERA: Record<number, number> = { 1: 0, 5: 5, 10: 10, 15: 15, 25: 20, 50: 25 }
+
+export interface TramoDescuento {
+  q: number
+  /** Descuento más alto que mantiene la ganancia mínima (%) */
+  max: number
+  /** Descuento propuesto (%): la escalera, sin pasar del máximo */
+  pct: number
+  unit: number
+  total: number
+  ganUnit: number
+  gan: number
+  coste: number
+}
+
+/** Para cada cantidad, cuánto se puede rebajar cada pieza sin bajar de `margen` % de ganancia sobre el coste. */
+export function sugerirDescuentos(ctx: Ctx, margen: number, tramos = TRAMOS): TramoDescuento[] {
+  const sinDesc: Form = { ...ctx.f, d1p: '0', d2p: '0', d3p: '0' }
+  const conDesc = (q: number, d: number): ReturnType<typeof calcular> =>
+    calcular({ ...ctx, f: { ...sinDesc, d1n: String(q), d1p: String(d), d2n: '0', d3n: '0' } }, q)
+  const m = Math.max(0, margen) / 100
+  return tramos.map((q) => {
+    const x0 = calcular({ ...ctx, f: sinDesc }, q)
+    const coste = x0.coste
+    let max = 0
+    if (x0.unit > 0 && coste >= 0) max = Math.floor((1 - (coste * (1 + m)) / x0.unit) * 100)
+    max = Math.max(0, Math.min(90, max))
+    // El redondeo y el mínimo pueden mover el precio: se baja hasta que la ganancia cumpla.
+    while (max > 0 && conDesc(q, max).unit - coste < coste * m - 0.005) max--
+    const pct = q === 1 ? 0 : Math.min(max, ESCALERA[q] ?? max)
+    const x = pct ? conDesc(q, pct) : x0
+    const ganUnit = x.unit - coste
+    return { q, max, pct, unit: x.unit, total: x.unit * q, ganUnit, gan: ganUnit * q, coste }
+  })
 }

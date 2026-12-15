@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { sugerirDescuentos, type TramoDescuento } from '../lib/calc'
 import { Minus, Plus, FileUp, Save, Receipt, Trash2, Download, X, Zap } from 'lucide-react'
 import { useData } from '../state'
 import { LOCKUP } from '../lib/lockup'
@@ -366,6 +367,22 @@ export function Calculator(): React.JSX.Element {
             </div>
           ))}
         </section>
+      {/* Descuento por cantidad */}
+        <DescuentosSugeridos ctx={ctx} uu={uu} D={D} margen={f.margenMin ?? '40'} setMargen={(v) => setF('margenMin', v)}
+          aplicar={(t) => {
+            if (!st) return
+            const elegidos = t.filter((x) => x.q > 1 && x.pct > 0).sort((a, b) => a.q - b.q)
+            const tres = [5, 15, 25].map((q) => elegidos.find((x) => x.q === q)).filter(Boolean) as TramoDescuento[]
+            const usar = (tres.length ? tres : elegidos.slice(0, 3))
+            const form = { ...st.form }
+            for (const i of [1, 2, 3] as const) {
+              const x = usar[i - 1]
+              form[`d${i}n`] = x ? String(x.q) : '0'
+              form[`d${i}p`] = x ? String(x.pct) : '0'
+            }
+            update({ form })
+            setMsg('Descuentos puestos en la sección Descuentos por cantidad.')
+          }} />
       </div>
 
       <div className="space-y-5 min-w-0 xl:sticky xl:top-0">
@@ -473,6 +490,71 @@ export function Calculator(): React.JSX.Element {
         </div>
       )}
     </div>
+  )
+}
+
+function DescuentosSugeridos({ ctx, uu, D, margen, setMargen, aplicar }: {
+  ctx: Parameters<typeof sugerirDescuentos>[0]
+  uu: string
+  D: (v: number) => string
+  margen: string
+  setMargen: (v: string) => void
+  aplicar: (t: TramoDescuento[]) => void
+}): React.JSX.Element {
+  const m = num(margen)
+  const tramos = useMemo(() => sugerirDescuentos(ctx, m), [ctx, m])
+  const base = tramos[0]
+  return (
+    <section className="card p-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-3">
+        <div>
+          <h2 className="font-semibold text-bambu">¿Cuánto descuento puedo hacer?</h2>
+          <p className="text-xs text-gray-500 mt-1 max-w-xl">
+            Si te piden más {uu}s, aquí ves cuánto puedes rebajar cada una sin que la ganancia baje del mínimo que elijas.
+            {base ? ` Una sola sale a ${D(base.unit)} y te cuesta ${D(base.coste)}.` : ''}
+          </p>
+        </div>
+        <label className="text-xs text-gray-500 flex items-center gap-2">
+          Ganancia mínima por {uu}
+          <input className="input !w-20 text-right" inputMode="decimal" value={margen} onChange={(e) => setMargen(e.target.value)} />
+          % del coste
+        </label>
+      </div>
+      <table className="w-full text-sm tabular-nums">
+        <thead>
+          <tr className="text-gray-500 text-xs">
+            <th className="text-left font-medium py-1.5">{uu === 'pack' ? 'Packs' : 'Piezas'}</th>
+            <th className="text-right font-medium">Descuento</th>
+            <th className="text-right font-medium">Máximo seguro</th>
+            <th className="text-right font-medium">Precio por {uu}</th>
+            <th className="text-right font-medium">Total</th>
+            <th className="text-right font-medium">Ganas por {uu}</th>
+            <th className="text-right font-medium">Ganas en total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tramos.map((t) => (
+            <tr key={t.q} className="border-t border-ink-700/50">
+              <td className="py-1.5 pl-1">{t.q}</td>
+              <td className="text-right font-semibold">{t.q === 1 ? '—' : t.pct ? `${t.pct} %` : 'Ninguno'}</td>
+              <td className="text-right text-gray-500">{t.q === 1 ? '—' : `${t.max} %`}</td>
+              <td className="text-right">{D(t.unit)}</td>
+              <td className="text-right">{D(t.total)}</td>
+              <td className={`text-right ${t.ganUnit < 0 ? 'text-accent-red' : ''}`}>{D(t.ganUnit)}</td>
+              <td className={`text-right pr-1 ${t.gan < 0 ? 'text-accent-red' : 'text-bambu'}`}>{D(t.gan)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="flex flex-wrap items-center gap-3 mt-4">
+        <button className="btn-primary" disabled={!tramos.some((t) => t.pct > 0)} onClick={() => aplicar(tramos)}>Usar estos descuentos</button>
+        <span className="text-xs text-gray-500">
+          {tramos.some((t) => t.pct > 0)
+            ? 'Propone 5 % desde 5, 10 % desde 10, 15 % desde 15, 20 % desde 25 y 25 % desde 50, sin pasar nunca del máximo seguro.'
+            : 'Con este precio no hay margen para descuentos: sube el multiplicador o baja la ganancia mínima.'}
+        </span>
+      </div>
+    </section>
   )
 }
 
