@@ -107,7 +107,11 @@ export async function refreshAccount(): Promise<AccountState> {
   if (!token) return getAccount()
   try {
     const me = await api<AccountUser>('GET', 'entities/User/me')
-    state.user = { id: me.id, email: me.email, full_name: me.full_name, role: me.role === 'admin' ? 'admin' : 'user', estado: me.estado === 'papelera' ? 'papelera' : 'activo' }
+    const admin = me.role === 'admin'
+    // El alta y la papelera los guarda solo el administrador (entidad Acceso): nadie se los puede cambiar.
+    const acc = admin ? [] : await api<{ email: string; estado?: string }[]>('GET', 'entities/Acceso', undefined, { q: JSON.stringify({ email: String(me.email).toLowerCase() }), limit: '1' })
+    const a = acc?.[0]
+    state.user = { id: me.id, email: me.email, full_name: me.full_name, role: admin ? 'admin' : 'user', alta: admin || !!a, estado: a?.estado === 'papelera' ? 'papelera' : 'activo' }
     state.expired = false
     saved.user = state.user
     persist()
@@ -217,7 +221,7 @@ export async function pullData(kind: DataKind): Promise<{ payload: unknown; devi
 
 /** Sube los datos si han cambiado desde la última vez. */
 export async function pushData(kind: DataKind, payload: unknown, force = false): Promise<boolean> {
-  if (!token || !state.user || state.expired || state.user.estado === 'papelera') return false
+  if (!token || !state.user || state.expired || state.user.estado === 'papelera' || state.user.alta === false) return false
   const h = hash(payload)
   if (!force && saved.pushed?.[kind] === h) return false
   const body = { kind, owner_id: state.user.id, owner_email: state.user.email, payload, device: hostname() }

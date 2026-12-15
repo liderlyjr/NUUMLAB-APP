@@ -104,7 +104,7 @@ let syncing = false
 /** Sube (o, al entrar, trae) el inventario y la calculadora de la cuenta. */
 async function syncAccountData(firstLogin: boolean, force = false): Promise<void> {
   const acc = getAccount()
-  if (syncing || !acc.user || acc.expired || acc.user.estado === 'papelera') return
+  if (syncing || !acc.user || acc.expired || acc.user.estado === 'papelera' || acc.user.alta === false) return
   syncing = true
   try {
     if (firstLogin) {
@@ -790,6 +790,8 @@ app.whenReady().then(() => {
   // Comprueba la cuenta al abrir y sube los cambios cada 30 s.
   setTimeout(() => { void refreshAccount().then(() => syncAccountData(false)) }, 1500)
   setInterval(() => { void syncAccountData(false) }, 30_000)
+  // Si el administrador manda la cuenta a la papelera, la app se cierra para ese usuario en pocos minutos.
+  setInterval(() => { void refreshAccount() }, 5 * 60_000)
   registerIpc()
   const appMenu = Menu.buildFromTemplate([{ label: 'Ayuda', submenu: [{ label: 'Buscar actualizaciones…', click: () => { void checkForAppUpdates(true) } }, { type: 'separator' }, { label: 'Acerca de Nuum Lab', click: () => { if (mainWindow) void dialog.showMessageBox(mainWindow, { title: 'Nuum Lab', message: `Nuum Lab ${app.getVersion()}`, buttons: ['Aceptar'] }) } }] }])
   Menu.setApplicationMenu(appMenu)

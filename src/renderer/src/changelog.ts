@@ -8,6 +8,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.0.5',
+    date: '2026-12-15',
+    title: 'Solo un administrador',
+    items: [
+      'El único administrador es la cuenta de Nuum Lab. Todos los demás son usuarios y no ven la pestaña Usuarios.',
+      'Nadie más puede crear usuarios ni cambiar roles, tampoco el suyo.',
+      'Solo entran en la app las cuentas que da de alta el administrador; quien se registre por su cuenta ve «Cuenta sin dar de alta».',
+      'Si una cuenta va a la papelera, deja de abrir la app en pocos minutos.'
+    ]
+  },
+  {
     version: '0.0.4',
     date: '2026-12-15',
     title: 'Precio de la luz automático arreglado',

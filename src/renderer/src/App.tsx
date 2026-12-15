@@ -134,7 +134,7 @@ export default function App(): React.JSX.Element {
     )
   }
 
-  if (!account.user || account.user.estado === 'papelera') {
+  if (!account.user || account.user.estado === 'papelera' || account.user.alta === false) {
     return (
       <>
         <AccountGate account={account} onChange={setAccount} />

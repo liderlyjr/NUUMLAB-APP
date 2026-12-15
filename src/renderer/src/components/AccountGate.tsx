@@ -7,6 +7,7 @@ import type { AccountState } from '../../../shared/account-types'
 export function AccountGate({ account, onChange }: { account: AccountState; onChange: (s: AccountState) => void }): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   const papelera = account.user?.estado === 'papelera'
+  const sinAlta = !papelera && account.user?.alta === false
   const entrar = async (): Promise<void> => {
     setBusy(true)
     try { onChange(await window.api.accountLogin()) } finally { setBusy(false) }
@@ -16,7 +17,17 @@ export function AccountGate({ account, onChange }: { account: AccountState; onCh
     <div className="h-full flex items-center justify-center p-8">
       <div className="card p-8 w-full max-w-md text-center">
         <img src={nuumLogo} alt="Nuum Lab" className="w-16 h-16 rounded-2xl mx-auto mb-4" />
-        {papelera ? (
+        {sinAlta ? (
+          <>
+            <ShieldOff className="mx-auto text-accent-coral mb-2" />
+            <h1 className="text-xl font-bold">Cuenta sin dar de alta</h1>
+            <p className="text-sm text-gray-500 mt-2">La cuenta {account.user?.email} existe, pero Nuum Lab aún no la ha dado de alta. Pídeselo y vuelve a entrar.</p>
+            <div className="flex justify-center gap-2 mt-6">
+              <button className="btn-primary" onClick={() => void window.api.accountRefresh().then(onChange)}>Comprobar otra vez</button>
+              <button className="btn-ghost" onClick={() => void salir()}><LogOut size={16} /> Otra cuenta</button>
+            </div>
+          </>
+        ) : papelera ? (
           <>
             <ShieldOff className="mx-auto text-accent-coral mb-2" />
             <h1 className="text-xl font-bold">Cuenta desactivada</h1>

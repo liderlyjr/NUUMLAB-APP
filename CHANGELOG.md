@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.5] - 2026-12-15 (pruebas)
+
+### Seguridad
+- Un solo administrador (comprobado en el servidor por rol + correo del dueño). Sin cambio de roles; las invitaciones siempre como «user».
+- Alta y papelera en la entidad **Acceso** (solo el administrador puede escribirla; cada usuario solo puede leer la suya). La app no deja entrar a cuentas sin alta o en la papelera y lo comprueba cada 5 minutos.
+
 ## [0.0.4] - 2026-12-15 (pruebas)
 
 ### Arreglado
