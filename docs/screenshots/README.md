@@ -1,11 +1,18 @@
-# Screenshots
+# Capturas de Nuum Lab
 
-Drop the app screenshots here so the main `README.md` can show them:
+Estas imágenes documentan la interfaz actual de Nuum Lab. Para actualizar una captura, utiliza una versión reciente de la aplicación y sustituye el archivo correspondiente manteniendo el mismo nombre.
 
-- `dashboard.png` — Dashboard (stats + live AMS)
-- `inventory.png` — Inventory (sealed vs opened spools)
-- `catalog.png` — Catalog
-- `history.png` — Print History (cloud import review)
-- `settings.png` — Settings
+| Archivo | Sección |
+|---|---|
+| `home.png` | Inicio y resumen general |
+| `dashboard.png` | Panel de impresora y estado de impresión |
+| `inventory.png` | Inventario de bobinas |
+| `catalog.png` | Catálogo de filamentos |
+| `history.png` | Historial de impresiones |
+| `calculator.png` | Calculadora de precios |
+| `calculator-descuentos.png` | Descuentos por cantidad |
+| `orders.png` | Gestión de pedidos |
+| `settings.png` | Ajustes y conexiones |
+| `users.png` | Administración de usuarios |
 
-Suggested width ~1200px, dark theme, captured from the running app.
+Se recomienda capturar la aplicación en una resolución de escritorio legible y comprobar que las imágenes no muestran nombres, correos, direcciones IP, números de serie, códigos de acceso, tokens ni datos privados de clientes.

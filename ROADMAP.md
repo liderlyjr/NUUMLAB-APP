@@ -1,75 +1,99 @@
-# Roadmap
+# Hoja de ruta de Nuum Lab
 
-Planned work and ideas for **Bambu Filament Control**. Suggestions welcome — open an
-issue or a discussion. Checked items are done.
+Nuum Lab reúne en una aplicación de escritorio la gestión de pedidos, la calculadora de precios y el control de filamento para impresión 3D.
 
-> Türkçe: Yapılacaklar ve fikirler. Önerin varsa issue aç. İşaretliler tamamlandı.
+Este documento separa lo que ya está implementado de lo que falta por desarrollar. Una casilla marcada indica que existe implementación en el proyecto; no significa que la función esté validada en todos los equipos o escenarios.
 
-## ✅ Done — v1.0.0
+## Estado actual — versión 0.0.5 beta
 
-- [x] Filament inventory with remaining grams + percentage bars
-- [x] Sealed (vacuum-bag) vs opened spool visuals, click-to-open & re-seal
-- [x] Live AMS over LAN/MQTT (slot type, color, RFID remaining)
-- [x] Live print status (state, progress, layer, temps, active filament)
-- [x] Network printer discovery (SSDP + port scan)
-- [x] AMS slot percentages synced to inventory; RFID on/off toggle
-- [x] Built-in catalog (Bambu, eSun, Polymaker, SUNLU, Porima) with real hex codes
-- [x] Bambu Studio profile reader (temperatures)
-- [x] Bambu Cloud print-history import (review, multi-color deduction, editable)
-- [x] Inventory sorting & first-launch onboarding tour
-- [x] Turkish / English UI
-- [x] Windows installer + portable build via GitHub Actions
+### Aplicación y cuentas
+- [x] Aplicación de escritorio para Windows (Electron).
+- [x] Identidad visual y nombre Nuum Lab.
+- [x] Inicio de sesión mediante el servicio de cuentas de Nuum Lab.
+- [x] Roles de administrador y usuario.
+- [x] Control de altas y desactivación de cuentas por parte del administrador.
+- [x] Datos de inventario, calculadora y pedidos asociados a cada usuario.
+- [x] Sincronización de datos de cuenta entre sesiones/equipos cuando hay conexión.
+- [x] Instalador Windows y ejecutable portable mediante GitHub Actions.
+- [x] Comprobación y descarga de actualizaciones desde GitHub Releases (con confirmación del usuario).
 
-## 🔜 Planned
+### Pedidos y calculadora
+- [x] Sección de pedidos integrada en la aplicación.
+- [x] Resumen de pedidos en Inicio.
+- [x] Calculadora por pieza, tanda, pack y partes.
+- [x] Costes de material, electricidad, máquina, trabajo, preparación, extras y envío.
+- [x] Impuestos y comisiones configurables.
+- [x] Perfiles y productos guardados.
+- [x] Lectura de archivos 3MF para extraer información de impresión disponible.
+- [x] Consulta de precio eléctrico desde datos de REE.
+- [x] Sugerencia de descuentos por cantidad con margen mínimo configurable.
 
-- [ ] Auto-update in-app (electron-updater — `latest.yml` is already published)
-- [ ] Filament cost tracking (price per spool → cost per print)
-- [ ] Low-stock desktop/tray notifications
-- [ ] Export / import inventory (CSV / JSON, backup & restore)
-- [ ] Per-slot spool binding so AMS↔inventory matching is exact (no color guessing)
-- [ ] Multi-AMS / AMS Lite: show more than one unit on the dashboard
-- [ ] Spool weight via scale (tare = empty spool weight → grams from measured weight)
-- [ ] Drying reminders / humidity tracking
-- [x] **LAN-only vs phone control** — solved: added a **Bambu Cloud connection mode**.
-      The app can now connect through Bambu's cloud MQTT broker using your account token,
-      so it works from any network without forcing the printer into LAN-only mode (no more
-      losing phone/cloud control). LAN mode is still available as an option.
+### Filamentos e impresora
+- [x] Inventario de bobinas, peso restante y estado abierta/precintada.
+- [x] Catálogo combinado de Open Filament Database y SpoolmanDB.
+- [x] Conservación de la última copia de catálogo cuando falla una fuente.
+- [x] Colores personalizados.
+- [x] Lectura de perfiles locales de Bambu Studio.
+- [x] Conexión de impresora por LAN/MQTT y Bambu Cloud.
+- [x] Lectura de estado del AMS cuando la conexión lo permite.
+- [x] Importación del historial de Bambu Cloud con revisión.
+- [x] Comprobación de 3MF/G-code antes de imprimir.
+- [x] Avisos de filamento insuficiente.
+- [x] Descuento automático del material consumido cuando hay datos suficientes.
+- [x] Historial y estadísticas de consumo y coste.
+- [x] Copias de seguridad del inventario y gestión de conflictos entre equipos.
+- [x] Exportación a Excel y PDF.
+- [x] Etiquetas de bobinas con QR.
+- [x] Buscador MakerWorld y comparación de colores con el inventario.
 
-## 🧩 Planned (large) — MakerWorld project finder
+## Prioridades siguientes
 
-A big, comprehensive feature for a later phase (planning only for now).
+### P0 — Estabilidad y calidad
+- [ ] Ejecutar y documentar las pruebas automáticas de todos los módulos en cada publicación.
+- [ ] Añadir pruebas de extremo a extremo para inicio de sesión, permisos, sincronización y recuperación de sesión.
+- [ ] Revisar el almacenamiento seguro de tokens en equipos donde Electron safeStorage no esté disponible.
+- [ ] Probar la sincronización simultánea desde dos o más ordenadores y documentar sus límites.
+- [ ] Validar con impresoras reales la lectura AMS, el inicio/fin de trabajos y el descuento de filamento.
+- [ ] Verificar que la actualización automática funciona desde una versión instalada anterior.
+- [ ] Revisar que el flujo CI se ejecuta en la rama predeterminada del repositorio.
 
-**Goal:** discover MakerWorld models you can actually print with the filaments you
-already own. Example: you have yellow, black, white and red → the app surfaces the
-"Pikachu" model. Browse/search MakerWorld and filter results by your inventory colors.
+### P1 — Gestión del negocio
+- [ ] Seguimiento de costes y beneficio por pedido.
+- [ ] Relacionar pedidos, productos calculados y trabajos de impresión.
+- [ ] Estados y fechas de entrega con recordatorios.
+- [ ] Informes de ventas, costes y rentabilidad.
+- [ ] Exportación e importación de copias de seguridad de la calculadora y pedidos.
 
-- [x] Search MakerWorld by keyword and browse Trending; show results in-app (cover, title,
-      designer, like/download counts)
-- [x] **Match by owned colors** — each model's required colors (from its default profile)
-      are matched against your inventory (close-color RGB matching)
-- [x] Both multi-color and single-color models are matched
-- [x] "What can I print right now?" filter — only models fully buildable with current stock
-- [x] Open the model on MakerWorld
-- [ ] Filter by material/type, plate count, difficulty, license
-- [ ] Send selected model straight to the slicer
-- [ ] Paginate / load more results
+### P2 — Control de impresión y filamento
+- [ ] Asociación manual y persistente entre bobinas físicas y ranuras AMS.
+- [ ] Soporte visual para varias unidades AMS / AMS Lite, según compatibilidad.
+- [ ] Registro de precio de compra por bobina y trazabilidad del coste por impresión.
+- [ ] Avisos configurables de stock bajo.
+- [ ] Seguimiento de humedad y recordatorios de secado.
+- [ ] Integración opcional con báscula para calcular el peso restante.
 
-**Open questions / risks to investigate:**
-- MakerWorld has no official public API — needs an unofficial endpoint or scraping;
-  check Terms of Service, rate limits and stability before relying on it.
-- Color metadata: how to reliably read a model's required colors / per-part palette.
-- Matching heuristic: map model color slots → inventory colors (RGB distance, allow
-  substitutions, handle "any color" parts).
+### P3 — Plataforma
+- [ ] Mejorar la experiencia de sincronización y resolución de conflictos.
+- [ ] Revisar compatibilidad de catálogo con más marcas y fabricantes.
+- [ ] Evaluar una versión web complementaria con datos compartidos en servidor.
+- [ ] Evaluar soporte para macOS y Linux.
 
-## 💡 Ideas / maybe
+## Limitaciones conocidas
 
-- [ ] "To print" queue (a real per-project to-do list inside the app)
-- [ ] macOS / Linux builds
-- [ ] More brands in the catalog (community contributions)
-- [ ] Light theme option
-- [ ] Statistics (consumption over time, most-used colors)
+- La aplicación de escritorio y su almacenamiento local están diseñados actualmente para Windows.
+- La conexión y los datos disponibles dependen del modelo de impresora Bambu y del modo LAN o Cloud.
+- La integración de MakerWorld utiliza interfaces no documentadas oficialmente y puede romperse si MakerWorld cambia su web o sus servicios.
+- La sincronización entre equipos depende de la conexión, del servicio de cuentas o de la carpeta compartida configurada. No debe interpretarse como una base de datos multiusuario en tiempo real.
+- Los datos de pedidos se leen desde la página integrada de gestión; esa página sigue siendo el lugar donde se administran los pedidos.
+- La aplicación está en beta. Las casillas completadas reflejan código presente, no certificación de funcionamiento universal.
 
-## Contributing
+## Cómo proponer mejoras
 
-Found a bug or want a feature? Please open an
-[issue](https://github.com/BatuhanYigit/bambulab-filament-control/issues).
+Abre una incidencia en el repositorio de Nuum Lab con:
+- versión de la aplicación;
+- Windows y versión de la impresora, si aplica;
+- pasos para reproducir el problema;
+- resultado esperado y resultado obtenido;
+- capturas o registros sin contraseñas, tokens ni datos privados.
+
+Repositorio: https://github.com/liderlyjr/NUUMLAB-APP
