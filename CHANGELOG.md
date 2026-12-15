@@ -5,7 +5,7 @@ Cambios relevantes de Nuum Lab. Las versiones 0.0.x son versiones beta de la apl
 ## [0.0.9] - 2026-12-15
 
 ### Cambiado
-- El QR de las etiquetas es un enlace a la ficha de la bobina en la web (con inicio de sesión), en vez de texto que el móvil mandaba a buscar en internet.
+- El QR de las etiquetas es un enlace a la ficha de la bobina en la web, con los datos fijos tras el # (sin iniciar sesión); los gramos en vivo, opcionales con la cuenta.
 
 ## [0.0.8] - 2026-12-15
 

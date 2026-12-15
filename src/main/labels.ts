@@ -6,16 +6,29 @@ const U_PATH = 'M14 10V60Q14 74.9117 24.5442 85.4558Q35.0883 96 50 96Q64.9117 96
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /**
- * QR de la etiqueta: enlace a la ficha de la bobina en la web de Nuum Lab (pide entrar con tu cuenta,
- * así solo la ve su dueño). La app de escritorio reconoce el mismo enlace al escanearlo y abre la bobina.
+ * QR de la etiqueta: enlace a la ficha de la bobina en la web de Nuum Lab. Los datos fijos (marca, color,
+ * temperaturas, secado, precio) van dentro del propio enlace, tras el '#': el móvil los enseña sin iniciar
+ * sesión y nunca llegan a ningún servidor. Lo que cambia (gramos que quedan) solo se ve entrando con la cuenta.
+ * La app de escritorio reconoce el mismo enlace al escanearlo y abre la bobina.
  */
 export const SPOOL_URL = 'https://vitruno.base44.app/nuum/bobina/'
-export const qrPayload = (s: Spool): string => SPOOL_URL + encodeURIComponent(s.id)
+export function spoolSheet(s: Spool): Record<string, string | number> {
+  const t = s.temp
+  const d: Record<string, string | number> = { b: s.brand, m: s.material, t: s.type, c: s.colorName, h: (s.colorHex || '').replace('#', ''), w: Math.round(s.netWeightG) }
+  if (s.openedDate) d.o = s.openedDate.slice(0, 10)
+  if (t) { d.n = `${t.nozzleMin}-${t.nozzleMax}`; d.e = `${t.bedMin}-${t.bedMax}` }
+  if (t?.fan) d.f = t.fan
+  if (t?.drying) d.s = t.drying
+  if (s.priceEUR) d.p = Math.round(s.priceEUR * 100) / 100
+  return d
+}
+export const qrPayload = (s: Spool): string =>
+  SPOOL_URL + encodeURIComponent(s.id) + '#' + Buffer.from(JSON.stringify(spoolSheet(s)), 'utf-8').toString('base64url')
 
 export async function makeLabelsHtml(spools: Spool[]): Promise<string> {
   const cells: string[] = []
   for (const s of spools) {
-    const qr = await QRCode.toString(qrPayload(s), { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#2b1a1f', light: '#ffffff' } })
+    const qr = await QRCode.toString(qrPayload(s), { type: 'svg', margin: 0, errorCorrectionLevel: 'L', color: { dark: '#2b1a1f', light: '#ffffff' } })
     cells.push(`<div class="l">
   <div class="q">${qr}</div>
   <div class="t">

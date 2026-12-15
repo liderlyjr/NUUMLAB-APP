@@ -12,7 +12,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-15',
     title: 'QR que abren tu bobina',
     items: [
-      'El QR de las etiquetas abre la ficha de la bobina en la web de Nuum Lab, con tu cuenta: solo la ves tú.',
+      'El QR de las etiquetas abre la ficha de la bobina en el móvil sin iniciar sesión: los datos van dentro del propio QR. Para ver cuánto queda, entra con tu cuenta (opcional).',
       'En la app, «Escanear» (cámara, lector USB o pegando el enlace) abre esa bobina directamente.',
       'Vuelve a imprimir las etiquetas para tener el QR nuevo.'
     ]
