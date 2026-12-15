@@ -1,0 +1,27 @@
+Copyright (c) 2026 Nuum Lab. Todos los derechos reservados.
+
+Este software es propiedad de Nuum Lab. No se concede ninguna licencia de uso,
+copia, modificación ni distribución salvo autorización expresa y por escrito de
+Nuum Lab.
+
+---
+
+Datos de terceros
+
+El catálogo de filamentos se alimenta de dos bases de datos públicas, cada una
+con su propia licencia MIT. Sus avisos se reproducen aquí y en la aplicación:
+
+- Open Filament Database (https://openfilamentdatabase.org), mantenida por
+  SimplyPrint. Licencia MIT:
+  https://github.com/SimplyPrint/open-filament-database/blob/main/LICENSE
+- SpoolmanDB (https://github.com/Donkie/SpoolmanDB), Copyright (c) 2024 Donkie.
+  Licencia MIT: https://github.com/Donkie/SpoolmanDB/blob/main/LICENSE
+
+Las dependencias de código abierto incluidas (Electron, React, MQTT.js, etc.)
+conservan sus propias licencias.
+
+---
+
+Esta aplicación es una herramienta independiente y NO está afiliada, respaldada
+ni patrocinada por Bambu Lab. "Bambu Lab", "AMS" y las marcas relacionadas
+pertenecen a sus respectivos propietarios.
