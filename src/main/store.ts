@@ -98,7 +98,7 @@ function conflictBackup(mine: AppData, theirs: AppData, found: SyncConflict[]): 
   } catch (e) { console.warn('[backup] No se pudo guardar el conflicto:', e); return undefined }
 }
 
-function recordConflicts(found: SyncConflict[], mine: AppData, theirs: AppData): void {
+export function recordConflicts(found: SyncConflict[], mine: AppData, theirs: AppData): void {
   if (!found.length) return
   const file = conflictBackup(mine, theirs, found)
   conflicts = [...found.map((c) => ({ ...c, backupFile: file })), ...conflicts].slice(0, 30)
@@ -381,4 +381,18 @@ export function restoreBackup(file: string): AppData {
   const shared = getSharedFile()
   if (shared) writeShared(shared, restored)
   return restored
+}
+
+/** Copia puntual (por ejemplo, antes de pasar el inventario a la cuenta). Devuelve la ruta. */
+export function namedBackup(tag: string, body: unknown): string | null {
+  try {
+    const dir = backupFolder()
+    mkdirSync(dir, { recursive: true })
+    const out = join(dir, `${tag}-${stampName()}.json`)
+    atomicWrite(out, JSON.stringify(body, null, 2))
+    return out
+  } catch (e) {
+    console.warn('[backup] No se pudo guardar la copia', tag, e)
+    return null
+  }
 }

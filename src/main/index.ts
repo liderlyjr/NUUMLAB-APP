@@ -3,11 +3,12 @@ import { app, shell, BrowserWindow, ipcMain, dialog, Menu, Notification, session
 import { loadCalc, saveCalc, fetchPvpc } from './calc-store'
 import { loadAccount, getAccount, refreshAccount, login as accountLogin, logout as accountLogout, onAccountChange, pullData, pushData, markPushed, askWhichCopy, ACCOUNT_WEB } from './account'
 import { sharedView, LOCAL_SETTINGS } from '../shared/sync-merge'
+import { mergeCalc } from '../shared/calc-merge'
 import { getOrders, onOrders, watchOrdersWebview } from './orders-peek'
 import { autoUpdater } from 'electron-updater'
 import { join } from 'path'
 import { writeFileSync, mkdirSync, existsSync } from 'fs'
-import { loadData, saveData, getDataFilePath, getSyncStatus, setSyncFolder, readSharedFile, onExternalChange, sharedFileIn, onConflicts, clearConflicts, restoreBackup, backupFolder, readBackup } from './store'
+import { loadData, saveData, getDataFilePath, getSyncStatus, setSyncFolder, readSharedFile, onExternalChange, sharedFileIn, onConflicts, clearConflicts, restoreBackup, backupFolder, readBackup, recordConflicts, namedBackup } from './store'
 import { makeXlsx, makeReportHtml, makePdf } from './export'
 import { makeLabelsHtml } from './labels'
 import { buildTables } from '../shared/export-tables'
@@ -28,7 +29,7 @@ import { SEED_CATALOG } from '../shared/catalog'
 import { getRemoteCatalog, getRemoteCatalogStatus, syncRemoteCatalog } from './remote-catalog'
 import { isKnownFilament, filamentKey, spoolFromCatalog, normalizeHex } from '../shared/filament-match'
 import type { OrderSummary } from '../shared/orders'
-import type { AppData, CatalogBrand, CloudTask, PrintLogEntry, PrinterSettings, Spool } from '../shared/types'
+import type { AppData, SyncConflict, CatalogBrand, CloudTask, PrintLogEntry, PrinterSettings, Spool } from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
 let updateCheckInProgress = false
@@ -88,7 +89,6 @@ autoUpdater.on('error', (error) => console.error('[updater] Error:', error))
 
 
 /** Datos del inventario que se guardan en la cuenta: sin los ajustes propios de este PC (sesión de Bambu, impresora…). */
-const inventoryForAccount = (d: AppData): AppData => sharedView(d)
 const describeInventory = (d: AppData | null | undefined): string => {
   const n = d?.spools?.length ?? 0
   return `${n} bobina${n === 1 ? '' : 's'}`
@@ -101,50 +101,102 @@ async function pushOrders(o: OrderSummary): Promise<void> {
 }
 
 let syncing = false
-/** Sube (o, al entrar, trae) el inventario y la calculadora de la cuenta. */
+let syncAgain = false
+
+// La cuenta es el almacén principal del inventario y la calculadora (la carpeta de Drive es opcional,
+// solo una copia más). Cada PC guarda aquí lo último que sabe que hay en la cuenta ("base"), para
+// combinar a tres bandas: lo de este PC, lo de la cuenta y lo que ambos tenían en común.
+type CloudBase = { owner?: string; filamento?: AppData; calculadora?: unknown }
+const cloudBaseFile = (): string => join(app.getPath('userData'), 'nuum-nube-base.json')
+function readCloudBase(): CloudBase {
+  try { return existsSync(cloudBaseFile()) ? (JSON.parse(readFileSync(cloudBaseFile(), 'utf-8')) as CloudBase) : {} } catch { return {} }
+}
+function writeCloudBase(b: CloudBase): void {
+  try { writeFileSync(cloudBaseFile(), JSON.stringify(b), 'utf-8') } catch (e) { console.error('[cuenta] base', e) }
+}
+/** JSON con las claves ordenadas: el servidor puede devolver los objetos en otro orden. */
+const stable = (x: unknown): string => JSON.stringify(x ?? null, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v))
+const sameData = (a: unknown, b: unknown): boolean => stable(a) === stable(b)
+const isInventory = (x: unknown): x is AppData => !!x && Array.isArray((x as AppData).spools) && !!(x as AppData).settings
+const hasInventory = (d: AppData): boolean => d.spools.length > 0 || d.printLog.length > 0
+
+/** Trae la cuenta, combina con este PC y sube el resultado. Se llama cada 30 s y poco después de cada cambio. */
 async function syncAccountData(firstLogin: boolean, force = false): Promise<void> {
   const acc = getAccount()
-  if (syncing || !acc.user || acc.expired || acc.user.estado === 'papelera' || acc.user.alta === false) return
+  if (!acc.user || acc.expired || acc.user.estado === 'papelera' || acc.user.alta === false) return
+  if (syncing) { syncAgain = true; return }
   syncing = true
   try {
-    if (firstLogin) {
-      // Inventario
-      const cloud = await pullData('filamento')
-      const local = loadData()
-      const cloudInv = cloud?.payload as AppData | undefined
-      if (cloudInv && Array.isArray(cloudInv.spools)) {
-        const same = JSON.stringify(inventoryForAccount(local)) === JSON.stringify(cloudInv)
-        const localEmpty = !local.spools.length && !local.printLog.length
-        const pick = same ? 'local' : localEmpty ? 'cloud' : await askWhichCopy(mainWindow, 'un inventario de filamento', `${describeInventory(cloudInv)} (guardado en ${cloud?.device || 'otro PC'} el ${when(cloud?.updated)})`, describeInventory(local))
-        if (pick === 'cloud') {
+    const userId = acc.user.id
+    const prevBase = readCloudBase()
+    const otherAccount = !!prevBase.owner && prevBase.owner !== userId
+    const nb: CloudBase = prevBase.owner === userId ? prevBase : { owner: userId }
+
+    // ── Inventario ──
+    const local = loadData()
+    const cloud = await pullData('filamento')
+    const cloudInv = isInventory(cloud?.payload) ? (cloud!.payload as AppData) : null
+    let merged = local
+    if (cloudInv) {
+      if (!nb.filamento) {
+        // Primera vez que este PC usa la cuenta como almacén: copia de los dos lados antes de tocar nada.
+        namedBackup('antes-de-la-cuenta', { cuenta: cloudInv, esteEquipo: sharedView(local) })
+        let pick: 'cloud' | 'local' | 'merge' = 'merge'
+        // Si este PC traía el inventario de OTRA cuenta, no se mezclan: se pregunta.
+        if (otherAccount && hasInventory(local) && !sameData(sharedView(local), cloudInv)) {
+          pick = await askWhichCopy(mainWindow, 'un inventario de filamento', `${describeInventory(cloudInv)} (guardado en ${cloud?.device || 'otro PC'} el ${when(cloud?.updated)})`, `${describeInventory(local)} (de otra cuenta)`)
+        }
+        if (pick === 'merge') merged = mergeData(null, local, cloudInv)
+        else if (pick === 'cloud') {
           const settings = { ...local.settings, ...cloudInv.settings }
           for (const k of LOCAL_SETTINGS) (settings as unknown as Record<string, unknown>)[k] = local.settings[k]
-          persist({ ...local, ...cloudInv, settings })
-          markPushed('filamento', inventoryForAccount(loadData()))
+          merged = { ...local, ...cloudInv, customCatalog: cloudInv.customCatalog ?? [], settings }
         }
+      } else {
+        const found: SyncConflict[] = []
+        merged = mergeData(nb.filamento, local, cloudInv, found)
+        recordConflicts(found, local, cloudInv)
       }
-      // Calculadora
-      const cloudCalc = await pullData('calculadora')
-      const localCalc = loadCalc() as { productos?: unknown[]; perfiles?: unknown } | null
-      if (cloudCalc?.payload) {
-        const same = JSON.stringify(localCalc) === JSON.stringify(cloudCalc.payload)
-        const n = (x: unknown): number => ((x as { productos?: unknown[] } | null)?.productos?.length ?? 0)
-        const pick = same || !localCalc ? (same ? 'local' : 'cloud') : await askWhichCopy(mainWindow, 'una calculadora', `${n(cloudCalc.payload)} productos guardados (${cloudCalc.device || 'otro PC'}, ${when(cloudCalc.updated)})`, `${n(localCalc)} productos guardados`)
-        if (pick === 'cloud') {
-          saveCalc(cloudCalc.payload)
-          markPushed('calculadora', cloudCalc.payload)
-          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('calc:changed')
-        }
+      if (JSON.stringify(merged) !== JSON.stringify(local)) persist(merged)
+    }
+    const invOut = sharedView(merged)
+    if (force || !cloudInv || !sameData(invOut, cloudInv)) await pushData('filamento', invOut, true)
+    else markPushed('filamento', invOut)
+    nb.filamento = invOut
+
+    // ── Calculadora ──
+    const localCalc = loadCalc()
+    const cloudCalc = await pullData('calculadora')
+    const cloudPayload = cloudCalc?.payload ?? null
+    let calcOut: unknown = localCalc
+    if (cloudPayload) {
+      if (nb.calculadora === undefined) namedBackup('calculadora-antes-de-la-cuenta', { cuenta: cloudPayload, esteEquipo: localCalc })
+      calcOut = mergeCalc(nb.calculadora ?? null, localCalc, cloudPayload)
+      if (!sameData(calcOut, localCalc)) {
+        saveCalc(calcOut)
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('calc:changed')
       }
     }
-    await pushData('filamento', inventoryForAccount(loadData()), force)
-    const calc = loadCalc()
-    if (calc) await pushData('calculadora', calc, force)
+    if (calcOut) {
+      if (force || !cloudPayload || !sameData(calcOut, cloudPayload)) await pushData('calculadora', calcOut, true)
+      else markPushed('calculadora', calcOut)
+      nb.calculadora = calcOut
+    }
+    writeCloudBase(nb)
+    if (firstLogin) console.log('[cuenta] primera sincronización hecha')
   } catch (e) {
     console.error('[cuenta] sync', e)
   } finally {
     syncing = false
+    if (syncAgain) { syncAgain = false; scheduleAccountSync() }
   }
+}
+
+let syncTimer: ReturnType<typeof setTimeout> | null = null
+/** Sincroniza unos segundos después de un cambio (agrupa varios cambios seguidos). */
+function scheduleAccountSync(): void {
+  if (syncTimer) clearTimeout(syncTimer)
+  syncTimer = setTimeout(() => { syncTimer = null; void syncAccountData(false) }, 4000)
 }
 
 /** Guarda cambios hechos desde el proceso principal, avisa de poco stock y refresca la ventana. */
@@ -464,6 +516,7 @@ function registerIpc(): void {
     const prev = loadData()
     saveData(data)
     notifyLowStock(prev, data)
+    scheduleAccountSync()
     return true
   })
 
@@ -645,7 +698,7 @@ function registerIpc(): void {
     await syncAccountData(false, true)
     return getAccount()
   })
-  ipcMain.handle('calc:save', (_e, state: unknown) => saveCalc(state))
+  ipcMain.handle('calc:save', (_e, state: unknown) => { const ok = saveCalc(state); scheduleAccountSync(); return ok })
   ipcMain.handle('calc:pvpc', () => fetchPvpc())
 
   ipcMain.handle('job:read', (_e, file: string) => {

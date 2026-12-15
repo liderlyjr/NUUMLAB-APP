@@ -847,19 +847,19 @@ function AccountCard(): React.JSX.Element {
   return (
     <div className="card p-5">
       <h2 className="font-semibold flex items-center gap-2 mb-1"><UserRound size={18} /> Cuenta</h2>
-      <p className="text-sm text-gray-500 mb-4">Tu inventario, tu calculadora y tu lista de pedidos se guardan en tu cuenta cada vez que cambian.</p>
+      <p className="text-sm text-gray-500 mb-4">Tu cuenta es donde se guardan tu inventario y tu calculadora: entra con ella en cualquier PC y verás lo mismo. Los cambios se suben a los pocos segundos y los de otros PCs llegan cada 30 s. No necesitas carpeta de Drive.</p>
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex-1 min-w-[220px]">
           <div className="font-medium">{u.full_name || u.email}</div>
           <div className="text-xs text-gray-500">{u.email} · {u.role === 'admin' ? 'Administrador' : 'Usuario'}</div>
           <div className="text-xs text-gray-500 mt-1">
-            {acc.expired ? 'La sesión ha caducado: vuelve a entrar.' : !acc.online ? 'Sin conexión: se guardará al volver.' : acc.lastSync ? `Último guardado: ${new Date(acc.lastSync).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}` : 'Aún sin guardar.'}
+            {acc.expired ? 'La sesión ha caducado: vuelve a entrar.' : !acc.online ? 'Sin conexión: se guardará al volver.' : acc.lastSync ? `Última sincronización: ${new Date(acc.lastSync).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}` : 'Aún sin guardar.'}
             {acc.lastError && !acc.expired && acc.online ? ` · ${acc.lastError}` : ''}
           </div>
         </div>
         {acc.expired
           ? <button className="btn-primary" onClick={() => void window.api.accountLogin().then(setAcc)}><LogIn size={15} /> Entrar de nuevo</button>
-          : <button className="btn-ghost" disabled={busy} onClick={() => void sync()}><RefreshCw size={15} className={busy ? 'animate-spin' : ''} /> Guardar ahora</button>}
+          : <button className="btn-ghost" disabled={busy} onClick={() => void sync()}><RefreshCw size={15} className={busy ? 'animate-spin' : ''} /> Sincronizar ahora</button>}
         <button className="btn-ghost" onClick={() => void window.api.accountLogout().then(setAcc)}><LogOut size={15} /> Cerrar sesión</button>
       </div>
     </div>

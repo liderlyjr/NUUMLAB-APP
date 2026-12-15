@@ -20,6 +20,7 @@
     "check:catalog": "node scripts/check-catalog.mjs",
     "audit:catalog": "node scripts/audit-catalog.mjs",
     "check:sync": "node scripts/check-sync.mjs",
+    "check:cloud": "node scripts/check-cloud.mjs",
     "check:print": "node scripts/check-print.mjs",
     "check:stats": "node scripts/check-stats.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
