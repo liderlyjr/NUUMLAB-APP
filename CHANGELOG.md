@@ -2,6 +2,11 @@
 
 Cambios relevantes de Nuum Lab. Las versiones 0.0.x son versiones beta de la aplicación independiente Nuum Lab; no deben confundirse con las versiones históricas del proyecto de control de filamento del que procede parte del código.
 
+## [0.0.9] - 2026-12-15
+
+### Cambiado
+- El QR de las etiquetas es un enlace a la ficha de la bobina en la web (con inicio de sesión), en vez de texto que el móvil mandaba a buscar en internet.
+
 ## [0.0.8] - 2026-12-15
 
 ### Cambiado

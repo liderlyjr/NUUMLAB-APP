@@ -6,29 +6,16 @@ const U_PATH = 'M14 10V60Q14 74.9117 24.5442 85.4558Q35.0883 96 50 96Q64.9117 96
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /**
- * Texto del QR: la ficha de la bobina en texto normal (cualquier móvil la enseña al escanearla) y,
- * al final, su código para que la app de Nuum Lab la abra con un lector de QR.
+ * QR de la etiqueta: enlace a la ficha de la bobina en la web de Nuum Lab (pide entrar con tu cuenta,
+ * así solo la ve su dueño). La app de escritorio reconoce el mismo enlace al escanearlo y abre la bobina.
  */
-export const qrPayload = (s: Spool): string => {
-  const t = s.temp
-  const lines = [
-    `Nuum Lab · ${s.brand} ${s.material}`,
-    `Color: ${s.colorName}${s.colorHex ? ` (${s.colorHex})` : ''}`,
-    `Tipo: ${s.type} · ${Math.round(s.netWeightG)} g`,
-    s.openedDate ? `Abierta: ${new Date(s.openedDate).toLocaleDateString('es-ES')}` : s.opened ? 'Abierta' : 'Precintada',
-    t ? `Boquilla ${t.nozzleMin}-${t.nozzleMax} °C · Cama ${t.bedMin}-${t.bedMax} °C` : '',
-    t?.fan ? `Ventilador: ${t.fan}` : '',
-    t?.drying ? `Secado: ${t.drying}` : '',
-    s.priceEUR ? `Precio: ${s.priceEUR.toFixed(2).replace('.', ',')} €` : '',
-    `NUUM:spool:${s.id}`
-  ]
-  return lines.filter(Boolean).join('\n')
-}
+export const SPOOL_URL = 'https://vitruno.base44.app/nuum/bobina/'
+export const qrPayload = (s: Spool): string => SPOOL_URL + encodeURIComponent(s.id)
 
 export async function makeLabelsHtml(spools: Spool[]): Promise<string> {
   const cells: string[] = []
   for (const s of spools) {
-    const qr = await QRCode.toString(qrPayload(s), { type: 'svg', margin: 0, errorCorrectionLevel: 'L', color: { dark: '#2b1a1f', light: '#ffffff' } })
+    const qr = await QRCode.toString(qrPayload(s), { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#2b1a1f', light: '#ffffff' } })
     cells.push(`<div class="l">
   <div class="q">${qr}</div>
   <div class="t">

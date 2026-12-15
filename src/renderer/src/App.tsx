@@ -89,7 +89,7 @@ export default function App(): React.JSX.Element {
   // Si contiene NUUM:spool:<id>, se abre la ficha de esa bobina.
   const [scan, setScan] = useState(false)
   const openScanned = useCallback((text: string): boolean => {
-    const m = /NUUM:spool:([A-Za-z0-9_-]+)/.exec(text)
+    const m = /(?:NUUM:spool:|\/nuum\/bobina\/)([A-Za-z0-9_-]+)/.exec(text)
     if (!m) return false
     setPage('envanter')
     setTimeout(() => window.dispatchEvent(new CustomEvent('nuum:open-spool', { detail: m[1] })), 80)

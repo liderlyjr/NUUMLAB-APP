@@ -8,6 +8,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.0.9',
+    date: '2026-12-15',
+    title: 'QR que abren tu bobina',
+    items: [
+      'El QR de las etiquetas abre la ficha de la bobina en la web de Nuum Lab, con tu cuenta: solo la ves tú.',
+      'En la app, «Escanear» (cámara, lector USB o pegando el enlace) abre esa bobina directamente.',
+      'Vuelve a imprimir las etiquetas para tener el QR nuevo.'
+    ]
+  },
+  {
     version: '0.0.8',
     date: '2026-12-15',
     title: 'QR de bobinas que funcionan',
