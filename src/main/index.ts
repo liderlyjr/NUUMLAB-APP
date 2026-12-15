@@ -1,6 +1,9 @@
 import './migrate'
 import { app, shell, BrowserWindow, ipcMain, dialog, Menu, Notification, session } from 'electron'
 import { loadCalc, saveCalc, fetchPvpc } from './calc-store'
+import { loadAccount, getAccount, refreshAccount, login as accountLogin, logout as accountLogout, onAccountChange, pullData, pushData, markPushed, askWhichCopy, ACCOUNT_WEB } from './account'
+import { sharedView, LOCAL_SETTINGS } from '../shared/sync-merge'
+import { getOrders, onOrders, watchOrdersWebview } from './orders-peek'
 import { autoUpdater } from 'electron-updater'
 import { join } from 'path'
 import { writeFileSync, mkdirSync, existsSync } from 'fs'
@@ -24,6 +27,7 @@ import { mwSearch, mwColors, mwSearchBrowser } from './makerworld'
 import { SEED_CATALOG } from '../shared/catalog'
 import { getRemoteCatalog, getRemoteCatalogStatus, syncRemoteCatalog } from './remote-catalog'
 import { isKnownFilament, filamentKey, spoolFromCatalog, normalizeHex } from '../shared/filament-match'
+import type { OrderSummary } from '../shared/orders'
 import type { AppData, CatalogBrand, CloudTask, PrintLogEntry, PrinterSettings, Spool } from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
@@ -87,6 +91,66 @@ autoUpdater.on('update-downloaded', async (info) => {
 })
 autoUpdater.on('error', (error) => console.error('[updater] Error:', error))
 
+
+/** Datos del inventario que se guardan en la cuenta: sin los ajustes propios de este PC (sesión de Bambu, impresora…). */
+const inventoryForAccount = (d: AppData): AppData => sharedView(d)
+const describeInventory = (d: AppData | null | undefined): string => {
+  const n = d?.spools?.length ?? 0
+  return `${n} bobina${n === 1 ? '' : 's'}`
+}
+const when = (iso?: string): string => (iso ? new Date(iso).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '')
+
+/** La lista de pedidos también se guarda en la cuenta (solo lectura: se editan en la pestaña Pedidos). */
+async function pushOrders(o: OrderSummary): Promise<void> {
+  try { await pushData('pedidos', o.pedidos) } catch { /* se reintenta con el siguiente cambio */ }
+}
+
+let syncing = false
+/** Sube (o, al entrar, trae) el inventario y la calculadora de la cuenta. */
+async function syncAccountData(firstLogin: boolean, force = false): Promise<void> {
+  const acc = getAccount()
+  if (syncing || !acc.user || acc.expired || acc.user.estado === 'papelera') return
+  syncing = true
+  try {
+    if (firstLogin) {
+      // Inventario
+      const cloud = await pullData('filamento')
+      const local = loadData()
+      const cloudInv = cloud?.payload as AppData | undefined
+      if (cloudInv && Array.isArray(cloudInv.spools)) {
+        const same = JSON.stringify(inventoryForAccount(local)) === JSON.stringify(cloudInv)
+        const localEmpty = !local.spools.length && !local.printLog.length
+        const pick = same ? 'local' : localEmpty ? 'cloud' : await askWhichCopy(mainWindow, 'un inventario de filamento', `${describeInventory(cloudInv)} (guardado en ${cloud?.device || 'otro PC'} el ${when(cloud?.updated)})`, describeInventory(local))
+        if (pick === 'cloud') {
+          const settings = { ...local.settings, ...cloudInv.settings }
+          for (const k of LOCAL_SETTINGS) (settings as unknown as Record<string, unknown>)[k] = local.settings[k]
+          persist({ ...local, ...cloudInv, settings })
+          markPushed('filamento', inventoryForAccount(loadData()))
+        }
+      }
+      // Calculadora
+      const cloudCalc = await pullData('calculadora')
+      const localCalc = loadCalc() as { productos?: unknown[]; perfiles?: unknown } | null
+      if (cloudCalc?.payload) {
+        const same = JSON.stringify(localCalc) === JSON.stringify(cloudCalc.payload)
+        const n = (x: unknown): number => ((x as { productos?: unknown[] } | null)?.productos?.length ?? 0)
+        const pick = same || !localCalc ? (same ? 'local' : 'cloud') : await askWhichCopy(mainWindow, 'una calculadora', `${n(cloudCalc.payload)} productos guardados (${cloudCalc.device || 'otro PC'}, ${when(cloudCalc.updated)})`, `${n(localCalc)} productos guardados`)
+        if (pick === 'cloud') {
+          saveCalc(cloudCalc.payload)
+          markPushed('calculadora', cloudCalc.payload)
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('calc:changed')
+        }
+      }
+    }
+    await pushData('filamento', inventoryForAccount(loadData()), force)
+    const calc = loadCalc()
+    if (calc) await pushData('calculadora', calc, force)
+  } catch (e) {
+    console.error('[cuenta] sync', e)
+  } finally {
+    syncing = false
+  }
+}
 
 /** Guarda cambios hechos desde el proceso principal, avisa de poco stock y refresca la ventana. */
 function persist(next: AppData): void {
@@ -354,7 +418,9 @@ function createWindow(): void {
     delete prefs.preload
     prefs.nodeIntegration = false
     prefs.contextIsolation = true
-    if (!/^https:\/\/claude\.ai\//.test(params.src)) e.preventDefault()
+    const cuentas = params.src.startsWith(ACCOUNT_WEB + '/')
+    if (cuentas) params.partition = 'persist:nuumcuenta'
+    if (!/^https:\/\/claude\.ai\//.test(params.src) && !cuentas) e.preventDefault()
   })
   mainWindow.on('closed', () => {
     mainWindow = null
@@ -571,6 +637,19 @@ function registerIpc(): void {
     try { return { ok: true, job: readPrintFile(res.filePaths[0]) } } catch (e: any) { return { ok: false, error: String(e?.message ?? e) } }
   })
   ipcMain.handle('calc:load', () => loadCalc())
+  ipcMain.handle('orders:get', () => getOrders())
+  ipcMain.handle('account:get', () => getAccount())
+  ipcMain.handle('account:refresh', () => refreshAccount())
+  ipcMain.handle('account:login', async () => {
+    const s = await accountLogin(mainWindow)
+    if (s.user) await syncAccountData(true)
+    return getAccount()
+  })
+  ipcMain.handle('account:logout', () => accountLogout())
+  ipcMain.handle('account:sync', async () => {
+    await syncAccountData(false, true)
+    return getAccount()
+  })
   ipcMain.handle('calc:save', (_e, state: unknown) => saveCalc(state))
   ipcMain.handle('calc:pvpc', () => fetchPvpc())
 
@@ -636,13 +715,15 @@ function registerIpc(): void {
 // --- Screenshot mode (npm run shots): captures each page to docs/screenshots ---
 const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const SHOT_PAGES: [string, string][] = [
+  ['nav-inicio', 'home'],
   ['nav-pedidos', 'orders'],
   ['nav-calc', 'calculator'],
   ['nav-panel', 'dashboard'],
   ['nav-envanter', 'inventory'],
   ['nav-katalog', 'catalog'],
   ['nav-gecmis', 'history'],
-  ['nav-ayarlar', 'settings']
+  ['nav-ayarlar', 'settings'],
+  ['nav-usuarios', 'users']
 ]
 const REMOVE_TOUR = `document.querySelector('[data-tour-overlay]')?.remove(); true`
 const REDACT = `(function(){
@@ -686,6 +767,7 @@ function setupClaudeWebview(): void {
   ses.setUserAgent(ses.getUserAgent().replace(/\s?(Electron|nuumlab-app|Nuum Lab)\/[^\s]+/gi, ''))
   app.on('web-contents-created', (_e, contents) => {
     if (contents.getType() !== 'webview') return
+    if (contents.session === ses) watchOrdersWebview(contents)
     contents.setWindowOpenHandler(({ url }) => {
       // Ventanas de inicio de sesión: se abren dentro de la app, con la misma sesión.
       if (CLAUDE_HOSTS.test(url)) {
@@ -699,6 +781,15 @@ function setupClaudeWebview(): void {
 
 app.whenReady().then(() => {
   setupClaudeWebview()
+  loadAccount()
+  onOrders((o) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('orders:changed', o)
+    void pushOrders(o)
+  })
+  onAccountChange((s) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('account:changed', s) })
+  // Comprueba la cuenta al abrir y sube los cambios cada 30 s.
+  setTimeout(() => { void refreshAccount().then(() => syncAccountData(false)) }, 1500)
+  setInterval(() => { void syncAccountData(false) }, 30_000)
   registerIpc()
   const appMenu = Menu.buildFromTemplate([{ label: 'Ayuda', submenu: [{ label: 'Buscar actualizaciones…', click: () => { void checkForAppUpdates(true) } }, { type: 'separator' }, { label: 'Acerca de Nuum Lab', click: () => { if (mainWindow) void dialog.showMessageBox(mainWindow, { title: 'Nuum Lab', message: `Nuum Lab ${app.getVersion()}`, buttons: ['Aceptar'] }) } }] }])
   Menu.setApplicationMenu(appMenu)

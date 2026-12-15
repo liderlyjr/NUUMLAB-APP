@@ -24,6 +24,8 @@ import { useData } from '../state'
 import { useTheme, useAccent, ACCENTS } from '../theme'
 import { useToast } from '../components/Toast'
 import { useI18n, type Lang } from '../i18n'
+import type { AccountState } from '../../../shared/account-types'
+import { UserRound, LogIn, RefreshCw } from 'lucide-react'
 import type { StudioProfile, DiscoveredPrinter, SyncStatus } from '../../../shared/types'
 
 export function Settings(): React.JSX.Element {
@@ -182,6 +184,7 @@ export function Settings(): React.JSX.Element {
 
   return (
     <div className="max-w-3xl space-y-6">
+      <AccountCard />
       {/* Printer */}
       <div className="card p-5">
         <div className="flex items-center justify-between mb-4">
@@ -825,6 +828,39 @@ function ExportCard(): React.JSX.Element {
       <div className="flex gap-2">
         <button className="btn-ghost" onClick={() => void run('xlsx')}>{t('exp.xlsx')}</button>
         <button className="btn-ghost" onClick={() => void run('pdf')}>{t('exp.pdf')}</button>
+      </div>
+    </div>
+  )
+}
+
+/** Cuenta de Nuum Lab: con quién has entrado y cuándo se guardó por última vez. */
+function AccountCard(): React.JSX.Element {
+  const [acc, setAcc] = useState<AccountState | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    void window.api.accountGet().then(setAcc)
+    return window.api.onAccountChanged(setAcc)
+  }, [])
+  if (!acc?.user) return <></>
+  const u = acc.user
+  const sync = async (): Promise<void> => { setBusy(true); try { setAcc(await window.api.accountSync()) } finally { setBusy(false) } }
+  return (
+    <div className="card p-5">
+      <h2 className="font-semibold flex items-center gap-2 mb-1"><UserRound size={18} /> Cuenta</h2>
+      <p className="text-sm text-gray-500 mb-4">Tu inventario, tu calculadora y tu lista de pedidos se guardan en tu cuenta cada vez que cambian.</p>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex-1 min-w-[220px]">
+          <div className="font-medium">{u.full_name || u.email}</div>
+          <div className="text-xs text-gray-500">{u.email} · {u.role === 'admin' ? 'Administrador' : 'Usuario'}</div>
+          <div className="text-xs text-gray-500 mt-1">
+            {acc.expired ? 'La sesión ha caducado: vuelve a entrar.' : !acc.online ? 'Sin conexión: se guardará al volver.' : acc.lastSync ? `Último guardado: ${new Date(acc.lastSync).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}` : 'Aún sin guardar.'}
+            {acc.lastError && !acc.expired && acc.online ? ` · ${acc.lastError}` : ''}
+          </div>
+        </div>
+        {acc.expired
+          ? <button className="btn-primary" onClick={() => void window.api.accountLogin().then(setAcc)}><LogIn size={15} /> Entrar de nuevo</button>
+          : <button className="btn-ghost" disabled={busy} onClick={() => void sync()}><RefreshCw size={15} className={busy ? 'animate-spin' : ''} /> Guardar ahora</button>}
+        <button className="btn-ghost" onClick={() => void window.api.accountLogout().then(setAcc)}><LogOut size={15} /> Cerrar sesión</button>
       </div>
     </div>
   )

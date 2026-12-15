@@ -8,6 +8,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.0.2',
+    date: '2026-12-15',
+    title: 'Cuentas y pantalla de Inicio',
+    items: [
+      'Inicio: un resumen de todo (pedidos abiertos, productos de la calculadora, stock, poco stock, gasto del mes e impresora).',
+      'Barra en orden: Inicio, Calculadora, Pedidos y después Filamento.',
+      'Cuentas de Nuum Lab: se entra con correo o Google y tu inventario, calculadora y pedidos se guardan en tu cuenta.',
+      'Si tu cuenta ya tiene datos y este PC también, la app te pregunta cuáles usar.',
+      'Administrador: pestaña Usuarios para crear cuentas, cambiar el rol y mandar a la papelera (30 días para recuperar).'
+    ]
+  },
+  {
     version: '0.0.1',
     date: '2026-12-15',
     title: 'Nuum Lab: primera versión de prueba',

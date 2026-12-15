@@ -1,3 +1,5 @@
+import type { AccountState } from '../shared/account-types'
+import type { OrderSummary } from '../shared/orders'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AppData,
@@ -94,6 +96,27 @@ const api = {
   printLabels: (ids: string[]): Promise<{ ok: boolean; canceled?: boolean; file?: string; error?: string }> => ipcRenderer.invoke('labels:print', ids),
   appVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
   calcLoad: (): Promise<unknown> => ipcRenderer.invoke('calc:load'),
+  onCalcChanged: (cb: () => void): (() => void) => {
+    const handler = (): void => cb()
+    ipcRenderer.on('calc:changed', handler)
+    return () => ipcRenderer.removeListener('calc:changed', handler)
+  },
+  ordersGet: (): Promise<OrderSummary | null> => ipcRenderer.invoke('orders:get'),
+  onOrders: (cb: (o: OrderSummary) => void): (() => void) => {
+    const handler = (_e: unknown, o: OrderSummary): void => cb(o)
+    ipcRenderer.on('orders:changed', handler)
+    return () => ipcRenderer.removeListener('orders:changed', handler)
+  },
+  accountGet: (): Promise<AccountState> => ipcRenderer.invoke('account:get'),
+  accountRefresh: (): Promise<AccountState> => ipcRenderer.invoke('account:refresh'),
+  accountLogin: (): Promise<AccountState> => ipcRenderer.invoke('account:login'),
+  accountLogout: (): Promise<AccountState> => ipcRenderer.invoke('account:logout'),
+  accountSync: (): Promise<AccountState> => ipcRenderer.invoke('account:sync'),
+  onAccountChanged: (cb: (s: AccountState) => void): (() => void) => {
+    const handler = (_e: unknown, s: AccountState): void => cb(s)
+    ipcRenderer.on('account:changed', handler)
+    return () => ipcRenderer.removeListener('account:changed', handler)
+  },
   calcSave: (state: unknown): Promise<boolean> => ipcRenderer.invoke('calc:save', state),
   calcPvpc: (): Promise<{ eurKwh: number; desde: string; hasta: string } | null> => ipcRenderer.invoke('calc:pvpc'),
   pickJob: (): Promise<JobResult> => ipcRenderer.invoke('job:pick'),

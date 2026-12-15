@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import nuumLogo from './assets/nuum-logo.svg'
-import { ClipboardList, Calculator as CalcIcon, LayoutDashboard, Boxes, Palette, Compass, History, BarChart3, Search, Plus, FileUp, Sun, FileSpreadsheet, FileText, Sparkles, Keyboard, QrCode, Wand2, Settings as SettingsIcon, Wifi, WifiOff } from 'lucide-react'
+import { ClipboardList, Calculator as CalcIcon, LayoutDashboard, Boxes, Palette, Compass, History, BarChart3, Search, Plus, FileUp, Sun, FileSpreadsheet, FileText, Sparkles, Keyboard, QrCode, Wand2, Settings as SettingsIcon, Wifi, WifiOff, Home as HomeIcon, Users as UsersIcon, LogIn } from 'lucide-react'
 import { useData } from './state'
 import { useI18n } from './i18n'
 import { Dashboard } from './pages/Dashboard'
@@ -12,6 +12,10 @@ import { Stats } from './pages/Stats'
 import { MakerWorld } from './pages/MakerWorld'
 import { Orders } from './pages/Orders'
 import { Calculator } from './pages/Calculator'
+import { Home } from './pages/Home'
+import { Users } from './pages/Users'
+import { AccountGate } from './components/AccountGate'
+import type { AccountState } from '../../shared/account-types'
 import { useTheme } from './theme'
 import { Splash } from './components/Splash'
 import { Skeleton } from './components/ui'
@@ -22,24 +26,35 @@ import { Shortcuts } from './components/Shortcuts'
 import { Tour } from './components/Tour'
 import { queueJobFile } from './components/PrintCheck'
 
-type Page = 'pedidos' | 'calc' | 'panel' | 'envanter' | 'katalog' | 'makerworld' | 'gecmis' | 'stats' | 'ayarlar'
+type Page = 'inicio' | 'usuarios' | 'pedidos' | 'calc' | 'panel' | 'envanter' | 'katalog' | 'makerworld' | 'gecmis' | 'stats' | 'ayarlar'
 
-const NAV: { id: Page; key: string; titleKey: string; icon: React.ElementType; group?: string }[] = [
-  { id: 'pedidos', key: 'nav.orders', titleKey: 'title.orders', icon: ClipboardList, group: 'nav.groupShop' },
-  { id: 'calc', key: 'nav.calc', titleKey: 'title.calc', icon: CalcIcon },
+const NAV_ALL: { id: Page; key: string; titleKey: string; icon: React.ElementType; group?: string; admin?: boolean }[] = [
+  { id: 'inicio', key: 'nav.home', titleKey: 'title.home', icon: HomeIcon },
+  { id: 'calc', key: 'nav.calc', titleKey: 'title.calc', icon: CalcIcon, group: 'nav.groupShop' },
+  { id: 'pedidos', key: 'nav.orders', titleKey: 'title.orders', icon: ClipboardList },
   { id: 'panel', key: 'nav.dashboard', titleKey: 'title.dashboard', icon: LayoutDashboard, group: 'nav.groupFilament' },
   { id: 'envanter', key: 'nav.inventory', titleKey: 'title.inventory', icon: Boxes },
   { id: 'katalog', key: 'nav.catalog', titleKey: 'title.catalog', icon: Palette },
   { id: 'makerworld', key: 'nav.makerworld', titleKey: 'title.makerworld', icon: Compass },
   { id: 'gecmis', key: 'nav.history', titleKey: 'title.history', icon: History },
   { id: 'stats', key: 'nav.stats', titleKey: 'title.stats', icon: BarChart3 },
-  { id: 'ayarlar', key: 'nav.settings', titleKey: 'title.settings', icon: SettingsIcon, group: '' }
+  { id: 'ayarlar', key: 'nav.settings', titleKey: 'title.settings', icon: SettingsIcon, group: '' },
+  { id: 'usuarios', key: 'nav.users', titleKey: 'title.users', icon: UsersIcon, admin: true }
 ]
 
 export default function App(): React.JSX.Element {
-  const [page, setPage] = useState<Page>('pedidos')
-  const [ordersOpened, setOrdersOpened] = useState(false)
-  useEffect(() => { if (page === 'pedidos') setOrdersOpened(true) }, [page])
+  const [page, setPage] = useState<Page>('inicio')
+  const [account, setAccount] = useState<AccountState | null>(null)
+  useEffect(() => {
+    void window.api.accountGet().then(setAccount)
+    return window.api.onAccountChanged(setAccount)
+  }, [])
+  const isAdmin = account?.user?.role === 'admin'
+  const NAV = NAV_ALL.filter((n) => !n.admin || isAdmin)
+  const [usersOpened, setUsersOpened] = useState(false)
+  useEffect(() => { if (page === 'usuarios') setUsersOpened(true) }, [page])
+  // Pedidos se carga en segundo plano desde el principio: así el Inicio puede mostrar su resumen.
+  const ordersOpened = !!account?.user
   const { ams, loaded, data, tourOpen, endTour } = useData()
   const { t } = useI18n()
   const { toggle } = useTheme()
@@ -100,7 +115,7 @@ export default function App(): React.JSX.Element {
     { id: 'a-wiz', group: t('pal.actions'), label: t('wiz.title'), icon: Wand2, run: () => setWizard(true) }
   ]
 
-  if (!loaded) {
+  if (!loaded || !account) {
     return (
       <>
         <div className="h-full flex">
@@ -115,6 +130,15 @@ export default function App(): React.JSX.Element {
           </main>
         </div>
         <Splash ready={false} />
+      </>
+    )
+  }
+
+  if (!account.user || account.user.estado === 'papelera') {
+    return (
+      <>
+        <AccountGate account={account} onChange={setAccount} />
+        <Splash ready />
       </>
     )
   }
@@ -170,6 +194,11 @@ export default function App(): React.JSX.Element {
         </nav>
 
         <div className="p-3 space-y-2">
+          {account.expired && (
+            <button onClick={() => void window.api.accountLogin().then(setAccount)} className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs bg-accent-coral/15 text-accent-coral">
+              <LogIn size={14} /> Sesión caducada: entrar
+            </button>
+          )}
           <div
             className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs ${
               ams.connected ? 'bg-bambu/10 text-bambu' : 'bg-ink-800 text-gray-500'
@@ -188,7 +217,7 @@ export default function App(): React.JSX.Element {
           <div>
             <h1 className="text-[22px] font-bold leading-tight">{t(currentTitle)}</h1>
             <div className="text-xs text-gray-500 mt-0.5">
-              {page === 'pedidos' ? t('orders.sub') : page === 'calc' ? t('calc.sub') : t('inv.headerSub', {
+              {page === 'inicio' ? t('home.sub') : page === 'usuarios' ? t('users.sub') : page === 'pedidos' ? t('orders.sub') : page === 'calc' ? t('calc.sub') : t('inv.headerSub', {
                 n: data.spools.filter((s) => !s.archived && s.remainingG > 0).length,
                 kg: (data.spools.reduce((a, s) => a + s.remainingG, 0) / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 }) + ' kg'
               })}
@@ -205,7 +234,13 @@ export default function App(): React.JSX.Element {
             <Orders />
           </div>
         )}
-        <div key={page} className={page === 'pedidos' ? 'hidden' : 'flex-1 overflow-y-auto px-8 py-6 fade-in'}>
+        {usersOpened && isAdmin && (
+          <div className={page === 'usuarios' ? 'flex-1 min-h-0' : 'hidden'}>
+            <Users />
+          </div>
+        )}
+        <div key={page} className={page === 'pedidos' || page === 'usuarios' ? 'hidden' : 'flex-1 overflow-y-auto px-8 py-6 fade-in'}>
+          {page === 'inicio' && <Home go={(p) => setPage(p)} account={account} />}
           {page === 'calc' && <Calculator />}
           {page === 'panel' && <Dashboard />}
           {page === 'envanter' && <Inventory />}

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.2] - 2026-12-15 (pruebas)
+
+### Añadido
+- **Inicio**: resumen de pedidos (leídos de la página de pedidos, `src/main/orders-peek.ts`), calculadora, stock, poco stock, gasto del mes e impresora (`pages/Home.tsx`).
+- Barra lateral: Inicio, Calculadora, Pedidos, Filamento…, Ajustes, Usuarios (solo administrador).
+- **Cuentas** (servidor propio en Base44, app 6b210724942d9c9490e979db): entrar en una ventana con la web de cuentas, sesión cifrada con safeStorage, inventario (sin ajustes propios del PC), calculadora y lista de pedidos guardados por usuario en la entidad UserData (`src/main/account.ts`). Cuentas en la papelera no pueden abrir la app.
+- Pestaña **Usuarios** para el administrador (web de cuentas dentro de la app).
+
 ## [0.0.1] - 2026-12-15 (pruebas)
 
 ### Añadido

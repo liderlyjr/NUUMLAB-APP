@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import type { AccountState } from "../../shared/account-types"
+import type { OrderSummary } from "../../shared/orders"
 import type {
   AppData,
   SyncStatus,
@@ -74,6 +76,15 @@ export interface RendererApi {
   printLabels: (ids: string[]) => Promise<{ ok: boolean; canceled?: boolean; file?: string; error?: string }>
   appVersion: () => Promise<string>
   calcLoad: () => Promise<unknown>
+  onCalcChanged: (cb: () => void) => () => void
+  ordersGet: () => Promise<OrderSummary | null>
+  onOrders: (cb: (o: OrderSummary) => void) => () => void
+  accountGet: () => Promise<AccountState>
+  accountRefresh: () => Promise<AccountState>
+  accountLogin: () => Promise<AccountState>
+  accountLogout: () => Promise<AccountState>
+  accountSync: () => Promise<AccountState>
+  onAccountChanged: (cb: (s: AccountState) => void) => () => void
   calcSave: (state: unknown) => Promise<boolean>
   calcPvpc: () => Promise<{ eurKwh: number; desde: string; hasta: string } | null>
   pickJob: () => Promise<JobResult>
