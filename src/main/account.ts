@@ -11,14 +11,17 @@ import { join } from 'path'
 import type { AccountState, AccountUser } from '../shared/account-types'
 export type { AccountState, AccountUser }
 
-export const ACCOUNT_APP_ID = '6b210724942d9c9490e979db'
-export const ACCOUNT_WEB = 'https://nuum-lab-90e979db.base44.app'
+// Servidor de cuentas: app NUUMLAB dentro de Vitruno (Base44). Antes era la app 6b210724… (0.0.2–0.0.6).
+export const ACCOUNT_APP_ID = '6af3a3f7147fa3ce82ef0926'
+export const ACCOUNT_WEB = 'https://vitruno.base44.app'
+/** Ruta de la web donde vive Nuum Lab (login del escritorio y gestión de usuarios). */
+export const ACCOUNT_PATH = '/nuum'
 export const ACCOUNT_PARTITION = 'persist:nuumcuenta'
 const API = 'https://base44.app/api'
 
 export type DataKind = 'filamento' | 'calculadora' | 'pedidos'
 
-type Saved = { token?: string; user?: AccountUser; lastSync?: string; pushed?: Partial<Record<DataKind, string>>; records?: Partial<Record<DataKind, string>> }
+type Saved = { appId?: string; token?: string; user?: AccountUser; lastSync?: string; pushed?: Partial<Record<DataKind, string>>; records?: Partial<Record<DataKind, string>> }
 
 const file = (): string => join(app.getPath('userData'), 'nuum-cuenta.json')
 let saved: Saved = {}
@@ -58,6 +61,11 @@ export function loadAccount(): AccountState {
     if (existsSync(file())) saved = JSON.parse(readFileSync(file(), 'utf-8')) as Saved
   } catch {
     saved = {}
+  }
+  // Sesión y registros de otro servidor de cuentas (versiones anteriores): no valen aquí, hay que volver a entrar.
+  if (saved.appId !== ACCOUNT_APP_ID) {
+    saved = { appId: ACCOUNT_APP_ID }
+    persist()
   }
   token = decrypt(saved.token)
   state.user = token ? saved.user ?? null : null
@@ -150,7 +158,7 @@ export function login(parent: BrowserWindow | null): Promise<AccountState> {
         await refreshAccount()
         if (!state.user) {
           token = null
-          saved = {}
+          saved = { appId: ACCOUNT_APP_ID }
           persist()
         }
       }
@@ -173,13 +181,13 @@ export function login(parent: BrowserWindow | null): Promise<AccountState> {
       void win.loadURL(url)
       return { action: 'deny' }
     })
-    void win.loadURL(`${ACCOUNT_WEB}/escritorio`)
+    void win.loadURL(`${ACCOUNT_WEB}${ACCOUNT_PATH}/escritorio`)
   })
 }
 
 export async function logout(): Promise<AccountState> {
   token = null
-  saved = {}
+  saved = { appId: ACCOUNT_APP_ID }
   state.user = null
   state.expired = false
   state.lastSync = null

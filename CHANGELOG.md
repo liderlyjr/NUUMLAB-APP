@@ -2,6 +2,13 @@
 
 Cambios relevantes de Nuum Lab. Las versiones 0.0.x son versiones beta de la aplicación independiente Nuum Lab; no deben confundirse con las versiones históricas del proyecto de control de filamento del que procede parte del código.
 
+## [0.0.7] - 2026-12-15
+
+### Cambiado
+- La cuenta es el almacén principal del inventario y la calculadora: sincronización a tres bandas cada 30 s y a los pocos segundos de cada cambio, con copia previa y unión sin pérdidas la primera vez.
+- La carpeta de Drive pasa a ser una copia extra opcional.
+- Servidor de cuentas nuevo en la web de Nuum Lab (hay que volver a iniciar sesión una vez).
+
 ## [0.0.6] - 2026-12-15
 
 ### Cambiado

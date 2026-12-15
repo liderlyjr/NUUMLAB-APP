@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { RotateCw } from 'lucide-react'
 
 // Administración de usuarios: la web de cuentas de Nuum Lab (solo la ve el administrador).
-export const ACCOUNT_WEB = 'https://nuum-lab-90e979db.base44.app'
+export const ACCOUNT_WEB = 'https://vitruno.base44.app'
 
 type WebviewEl = HTMLElement & { reload: () => void }
 
@@ -15,7 +15,7 @@ export function Users(): React.JSX.Element {
     if (!box.current || view.current) return
     const w = document.createElement('webview') as WebviewEl
     w.setAttribute('partition', 'persist:nuumcuenta')
-    w.setAttribute('src', ACCOUNT_WEB + '/')
+    w.setAttribute('src', ACCOUNT_WEB + '/nuum/cuenta')
     w.style.width = '100%'
     w.style.height = '100%'
     w.style.background = '#f4efe6'

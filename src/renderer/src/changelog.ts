@@ -8,6 +8,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.0.7',
+    date: '2026-12-15',
+    title: 'Tus datos, en tu cuenta',
+    items: [
+      'El inventario y la calculadora se guardan en tu cuenta de Nuum Lab: entra en cualquier PC y verás lo mismo, sin carpetas.',
+      'Los cambios se suben a los pocos segundos y los de tus otros PCs llegan cada 30 s.',
+      'La primera vez se hace una copia de seguridad y se juntan los datos de este PC con los de la cuenta, sin borrar nada.',
+      'La carpeta de Google Drive pasa a ser opcional (copia extra).',
+      'Las cuentas ahora viven en la web de Nuum Lab: tendrás que volver a entrar una vez.'
+    ]
+  },
+  {
     version: '0.0.6',
     date: '2026-12-15',
     title: 'Nuum Lab · Gestión de Impresión',

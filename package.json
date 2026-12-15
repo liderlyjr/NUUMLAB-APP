@@ -1,6 +1,6 @@
 {
   "name": "nuumlab-app",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "Nuum Lab: pedidos, calculadora de precios y control de filamento en una sola app",
   "main": "./out/main/index.js",
   "author": "Nuum Lab",
