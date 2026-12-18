@@ -2,6 +2,13 @@
 
 Cambios relevantes de Nuum Lab. Las versiones 0.0.x son versiones beta de la aplicación independiente Nuum Lab; no deben confundirse con las versiones históricas del proyecto de control de filamento del que procede parte del código.
 
+## [0.0.10] - 2026-12-18
+
+### Corregido
+- El AMS ya no pone una bobina usada a 1000 g: si la impresora no sabe cuánto queda (100 %), manda lo que dice tu inventario.
+- Las bobinas Bambu se reconocen aunque las metas giradas (el AMS lee el chip de la otra cara), en vez de salir como bobina nueva.
+- Si tienes una bobina abierta y otra precintada del mismo color, el AMS se queda con la abierta.
+
 ## [0.0.9] - 2026-12-15
 
 ### Cambiado
