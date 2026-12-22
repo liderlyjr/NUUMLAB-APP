@@ -31,8 +31,8 @@ export async function mwSearch(
     : `${BASE}/search-service/select/design/nav?navKey=${encodeURIComponent(opts.navKey || 'Trending')}&offset=${offset}&limit=${limit}`
   try {
     const res = await fetch(url, { headers: headers(token) })
-    if (res.status === 401 || res.status === 403) return { ok: false, expired: true, error: 'Oturum süresi doldu.' }
-    if (!res.ok) return { ok: false, error: `MakerWorld erişilemedi (${res.status}).` }
+    if (res.status === 401 || res.status === 403) return { ok: false, expired: true, error: 'La sesión de Bambu ha caducado.' }
+    if (!res.ok) return { ok: false, error: `No se pudo abrir MakerWorld (${res.status}).` }
     const data: any = await res.json()
     const hits: any[] = Array.isArray(data?.hits) ? data.hits : []
     const models: MwModel[] = hits.map((h) => ({
@@ -149,7 +149,7 @@ export function mwSearchBrowser(keyword: string, scrolls = 2): Promise<MwSearchR
     win.loadURL(`https://makerworld.com/en/models/search?keyword=${encodeURIComponent(term)}`).catch((e) =>
       finish({ ok: false, error: String(e?.message ?? e) })
     )
-    setTimeout(() => finish({ ok: false, error: 'Arama zaman aşımına uğradı.' }), 22000 + scrolls * 2500)
+    setTimeout(() => finish({ ok: false, error: 'La búsqueda ha tardado demasiado.' }), 22000 + scrolls * 2500)
   })
 }
 

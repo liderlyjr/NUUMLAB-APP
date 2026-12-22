@@ -1,4 +1,5 @@
 import type { AccountState } from '../shared/account-types'
+import type { VentasState } from '../shared/ventas'
 import type { OrderSummary } from '../shared/orders'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
@@ -106,6 +107,13 @@ const api = {
     const handler = (_e: unknown, o: OrderSummary): void => cb(o)
     ipcRenderer.on('orders:changed', handler)
     return () => ipcRenderer.removeListener('orders:changed', handler)
+  },
+  salesLoad: (): Promise<VentasState> => ipcRenderer.invoke('sales:load'),
+  salesSave: (state: VentasState): Promise<boolean> => ipcRenderer.invoke('sales:save', state),
+  onSalesChanged: (cb: () => void): (() => void) => {
+    const handler = (): void => cb()
+    ipcRenderer.on('sales:changed', handler)
+    return () => ipcRenderer.removeListener('sales:changed', handler)
   },
   accountGet: (): Promise<AccountState> => ipcRenderer.invoke('account:get'),
   accountRefresh: (): Promise<AccountState> => ipcRenderer.invoke('account:refresh'),

@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { sugerirDescuentos, type TramoDescuento } from '../lib/calc'
-import { Minus, Plus, FileUp, Save, Receipt, Trash2, Download, X, Zap, Eraser } from 'lucide-react'
+import { Minus, Plus, FileUp, Save, Receipt, Trash2, Download, X, Zap, Eraser, HandCoins } from 'lucide-react'
 import { useData } from '../state'
 import { spoolForFilament } from '../../../shared/print-job'
 import type { Spool } from '../../../shared/types'
+import { mergeCalc } from '../../../shared/calc-merge'
+import { apuntarVenta, deCalculo } from '../lib/ventas'
 import { LOCKUP } from '../lib/lockup'
 import {
   calcular, num, NUEVOS, BASE_PERFIL, BASE_FORM, parteBase,
@@ -56,21 +58,48 @@ export function Calculator(): React.JSX.Element {
   const [recibo, setRecibo] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
   const saveTimer = useRef<number>()
+  /** Lo que hay guardado en disco, y lo que falta por guardar. */
+  const guardado = useRef<CalcState | null>(null)
+  const pendiente = useRef<CalcState | null>(null)
+  const stRef = useRef<CalcState | null>(null)
+  stRef.current = st
 
   // Carga (archivo junto al inventario en Drive, o de este PC).
   useEffect(() => {
     void window.api.calcLoad().then((e) => {
       const s = valido(e) ? { ...nuevoEstado(), ...e, form: { ...BASE_FORM, ...NUEVOS, ...(e.form || {}) } } : nuevoEstado()
       if (!s.perfiles.some((p) => p.id === s.actual)) s.actual = s.perfiles[0].id
+      guardado.current = s
       setSt(s)
       setPerfil({ ...BASE_PERFIL, ...NUEVOS, ...s.perfiles.find((p) => p.id === s.actual)! })
     })
     void window.api.calcPvpc().then((l) => { if (l) { setLuz(l); localStorage.setItem(LUZ_KEY, JSON.stringify(l)) } })
+    // Productos o perfiles que llegan del otro PC: se suman a lo que tienes en pantalla sin tocar lo que escribes.
+    const off = window.api.onCalcChanged(() => {
+      void window.api.calcLoad().then((e) => {
+        const mine = stRef.current
+        if (!mine || !valido(e)) return
+        const next = mergeCalc(guardado.current, mine, e) as CalcState
+        guardado.current = e
+        const p = next.perfiles.find((x) => x.id === next.actual)
+        if (p) setPerfil({ ...BASE_PERFIL, ...NUEVOS, ...p })
+        setSt(next)
+        if (pendiente.current) persist(next)
+      })
+    })
+    return () => {
+      off()
+      // Al salir de la pestaña se guarda ya lo último que escribiste.
+      if (pendiente.current) { window.clearTimeout(saveTimer.current); void window.api.calcSave(pendiente.current); pendiente.current = null }
+    }
   }, [])
 
   const persist = (s: CalcState, ok?: string): void => {
     window.clearTimeout(saveTimer.current)
+    pendiente.current = s
     saveTimer.current = window.setTimeout(() => {
+      pendiente.current = null
+      guardado.current = s
       void window.api.calcSave(s).then((r) => { if (ok) setMsg(r ? ok + '.' : 'No se pudo guardar.') })
     }, ok ? 0 : 600)
   }
@@ -509,6 +538,7 @@ export function Calculator(): React.JSX.Element {
           <div className="flex flex-wrap gap-2 mt-4">
             <button className="btn-primary" onClick={guardarProducto}><Save size={15} /> Guardar producto</button>
             <button className="btn-ghost" onClick={() => void crearRecibo()}><Receipt size={15} /> Crear recibo</button>
+            {cur === 'EUR' && <button className="btn-ghost" onClick={() => apuntarVenta({ titulo: f.nombre.trim(), ...deCalculo(r, q) })}><HandCoins size={15} /> Apuntar venta</button>}
           </div>
           {msg && <p className="text-xs text-gray-500 mt-2" role="status">{msg}</p>}
         </section>

@@ -1,6 +1,6 @@
 {
   "name": "nuumlab-app",
-  "version": "0.0.9",
+  "version": "0.0.11",
   "description": "Nuum Lab: pedidos, calculadora de precios y control de filamento en una sola app",
   "main": "./out/main/index.js",
   "author": "Nuum Lab",
@@ -23,6 +23,9 @@
     "check:cloud": "node scripts/check-cloud.mjs",
     "check:print": "node scripts/check-print.mjs",
     "check:stats": "node scripts/check-stats.mjs",
+    "check:ams": "node scripts/check-ams.mjs",
+    "check:ventas": "node scripts/check-ventas.mjs",
+    "test": "npm run check:ams && npm run check:ventas && npm run check:sync && npm run check:cloud && npm run check:print && npm run check:stats",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
   },
   "dependencies": {

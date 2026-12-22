@@ -1,6 +1,7 @@
 import mqtt from 'mqtt'
 import type { MqttClient } from 'mqtt'
-import type { AmsState, AmsTray, PrinterSettings } from '../shared/types'
+import type { AmsState, PrinterSettings } from '../shared/types'
+import { mergeAmsReport } from '../shared/ams-report'
 
 type Listener = (state: AmsState) => void
 
@@ -20,14 +21,6 @@ function emit(patch: Partial<AmsState>): void {
 
 export function getAmsState(): AmsState {
   return lastState
-}
-
-/** Bambu tray_color "FF6A13FF" (RGBA hex) -> "#FF6A13" */
-function trayColorToHex(raw?: string): string | undefined {
-  if (!raw || typeof raw !== 'string') return undefined
-  const clean = raw.replace('#', '')
-  if (clean.length < 6) return undefined
-  return '#' + clean.slice(0, 6).toUpperCase()
 }
 
 function num(v: unknown): number | undefined {
@@ -70,33 +63,10 @@ function parseReport(payload: any): void {
   }
   if (printChanged) emit({ print: ps, connected: true })
 
-  // AMS bilgisi sadece bazı mesajlarda gelir; yoksa mevcut durumu koru
-  const amsRoot = print.ams
-  if (amsRoot && Array.isArray(amsRoot.ams)) {
-    const trays: AmsTray[] = []
-    for (const unit of amsRoot.ams) {
-      const unitId = Number(unit.id ?? 0)
-      const slots = Array.isArray(unit.tray) ? unit.tray : []
-      for (const t of slots) {
-        const slotId = Number(t.id ?? 0)
-        const type = typeof t.tray_type === 'string' && t.tray_type.length ? t.tray_type : undefined
-        const empty = !type
-        const remainRaw = Number(t.remain)
-        trays.push({
-          unit: unitId,
-          slot: slotId,
-          empty,
-          type,
-          brand: typeof t.tray_sub_brands === 'string' && t.tray_sub_brands.length ? t.tray_sub_brands : undefined,
-          colorHex: trayColorToHex(t.tray_color),
-          remainPercent: Number.isFinite(remainRaw) ? remainRaw : -1,
-          rfidUid: typeof t.tag_uid === 'string' && /[^0]/.test(t.tag_uid) ? t.tag_uid : undefined,
-          nozzleMin: t.nozzle_temp_min ? Number(t.nozzle_temp_min) : undefined,
-          nozzleMax: t.nozzle_temp_max ? Number(t.nozzle_temp_max) : undefined
-        })
-      }
-    }
-    if (trays.length) emit({ trays, connected: true, error: undefined })
+  // La A1 y la P1 solo mandan lo que cambia: cada mensaje se suma a lo que ya se sabía de cada ranura.
+  if (print.ams) {
+    const trays = mergeAmsReport(lastState.trays, print.ams)
+    if (trays) emit({ trays, connected: true, error: undefined })
   }
 }
 
@@ -110,6 +80,8 @@ function startMqtt(opts: {
   serial: string
 }): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
+    // Otra impresora: sus ranuras no tienen nada que ver con las de la anterior.
+    if (currentSerial && currentSerial !== opts.serial) lastState = { ...lastState, trays: [], print: undefined }
     disconnectPrinter()
     currentSerial = opts.serial
     let settled = false
@@ -165,7 +137,7 @@ function startMqtt(opts: {
     setTimeout(() => {
       if (!settled) {
         settled = true
-        resolve({ ok: false, error: 'Bağlantı zaman aşımına uğradı' })
+        resolve({ ok: false, error: 'La impresora no contesta (tiempo agotado)' })
       }
     }, 9000)
   })
@@ -175,7 +147,7 @@ function startMqtt(opts: {
 export function connectPrinter(settings: PrinterSettings): Promise<{ ok: boolean; error?: string }> {
   currentSettings = settings
   if (!settings.ip || !settings.accessCode || !settings.serial) {
-    return Promise.resolve({ ok: false, error: 'IP, seri no ve access code gerekli' })
+    return Promise.resolve({ ok: false, error: 'Faltan la IP, el número de serie o el código de acceso' })
   }
   return startMqtt({
     url: `mqtts://${settings.ip}:8883`,
@@ -193,7 +165,7 @@ export function connectCloud(opts: {
   region: 'global' | 'china'
 }): Promise<{ ok: boolean; error?: string }> {
   if (!opts.serial || !opts.uid || !opts.token) {
-    return Promise.resolve({ ok: false, error: 'Cloud bağlantısı için giriş ve cihaz gerekli' })
+    return Promise.resolve({ ok: false, error: 'Para conectar por la nube hace falta iniciar sesión y elegir impresora' })
   }
   const host = opts.region === 'china' ? 'cn.mqtt.bambulab.com' : 'us.mqtt.bambulab.com'
   return startMqtt({

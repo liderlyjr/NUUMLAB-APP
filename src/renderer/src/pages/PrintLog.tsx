@@ -1,14 +1,14 @@
 import React, { useState } from 'react'
 import { Plus, Trash2, History, RefreshCw, Loader2, AlertCircle, Pencil, X, PackagePlus } from 'lucide-react'
-import { useData, bestSpoolMatch, type CloudImportRow } from '../state'
+import { useData, type CloudImportRow } from '../state'
 import { useToast } from '../components/Toast'
 import { EmptyState } from '../components/ui'
 import { useI18n } from '../i18n'
 import { ColorSwatch } from '../components/bits'
 import { Modal } from '../components/Modal'
 import type { PrintLogEntry } from '../../../shared/types'
-import { isKnownFilament, spoolFromCatalog } from '../../../shared/filament-match'
-import { entryCost } from '../../../shared/print-job'
+import { closestSpools, isKnownFilament, spoolFromCatalog } from '../../../shared/filament-match'
+import { entryCost, spoolForFilament, trustedTray } from '../../../shared/print-job'
 import { euro } from '../components/PrintCheck'
 
 export function PrintLog(): React.JSX.Element {
@@ -81,7 +81,7 @@ export function PrintLog(): React.JSX.Element {
           const items = fils.map((f) => {
             const g = Math.round((f.grams && f.grams > 0 ? f.grams : fils.length === 1 ? tk.grams : 0) || 0)
             const known = isKnownFilament({ type: f.type, color: f.color }, data.spools)
-            const match = known ? bestSpoolMatch({ type: f.type, color: f.color }, data.spools) : null
+            const match = known ? spoolForFilament({ type: f.type, color: f.color, trayIndex: trustedTray(f, data.spools, tk.date) }, data.spools) : undefined
             return { color: f.color, type: f.type, grams: g, spoolId: match?.id ?? '', unknown: !known }
           })
           // if per-filament weight is missing, put the total estimate on the first filament
@@ -393,7 +393,7 @@ export function PrintLog(): React.JSX.Element {
                       onChange={(e) => setItem(i, j, { spoolId: e.target.value })}
                     >
                       <option value="">{t('log.noDeduct')}</option>
-                      {data.spools.map((s) => (
+                      {closestSpools(it, data.spools).map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.brand} {s.colorName} ({Math.round(s.remainingG)} g)
                         </option>

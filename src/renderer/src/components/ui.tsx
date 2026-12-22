@@ -113,7 +113,7 @@ export function BigStat({
   tone?: 'warn'
 }): React.JSX.Element {
   return (
-    <div className="card card-hover p-5">
+    <div className="card card-hover p-5 h-full">
       <div className="flex items-center gap-2 text-xs text-gray-500 mb-2">
         <span className={`w-7 h-7 rounded-lg flex items-center justify-center ${tone === 'warn' ? 'bg-accent-coral/15 text-accent-coral' : 'bg-bambu/10 text-bambu'}`}>
           <Icon size={15} />

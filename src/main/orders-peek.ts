@@ -1,6 +1,6 @@
 // Resumen de pedidos para la pantalla de Inicio.
 // La página de pedidos es el artefacto de claude.ai que se ve en la pestaña Pedidos; aquí se lee su
-// lista (variable `datos` de la página) desde el marco del artefacto, sin tocar nada.
+// lista desde el marco del artefacto, sin tocar nada.
 import { app, type WebContents } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
@@ -25,10 +25,31 @@ export function getOrders(): OrderSummary | null {
   return current
 }
 
-const READ = `(() => {
+// La página guarda su lista en una variable de bloque (no se ve desde fuera), así que se lee de
+// window.nuumPedidos si la página la ofrece o, si no, de la copia que deja en su localStorage.
+// Las fotos son rutas propias de la página: se traen como miniaturas para poder enseñarlas en Inicio.
+export const READ = `(async () => {
   try {
-    if (typeof datos === 'undefined' || !datos || !Array.isArray(datos.pedidos)) return null;
-    return JSON.stringify(datos.pedidos.map((p) => ({ id: p.id, titulo: p.titulo || '', cliente: p.cliente || '', estado: p.estado || 'pendiente', creado: p.creado || null, cambio: p.cambio || null, foto: p.foto || null })));
+    let lista = null;
+    if (typeof window.nuumPedidos === 'function') lista = window.nuumPedidos();
+    if (!Array.isArray(lista)) { try { lista = (JSON.parse(localStorage.getItem('nuum-pedidos')) || {}).pedidos } catch (e) {} }
+    if (!Array.isArray(lista)) return null;
+    const minis = window.__nuumMinis || (window.__nuumMinis = {});
+    const mini = (src) => new Promise((ok) => {
+      if (typeof src !== 'string' || !src) return ok(null);
+      if (minis[src]) return ok(minis[src]);
+      const im = new Image(), fin = setTimeout(() => ok(null), 4000);
+      im.onload = () => { clearTimeout(fin); try {
+        const c = document.createElement('canvas'); c.width = c.height = 72;
+        const k = Math.max(72 / im.naturalWidth, 72 / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 72, 72); x.drawImage(im, (72 - w) / 2, (72 - h) / 2, w, h);
+        ok(minis[src] = c.toDataURL('image/jpeg', 0.8)) } catch (e) { ok(null) } };
+      im.onerror = () => { clearTimeout(fin); ok(null) };
+      im.src = src;
+    });
+    const abiertos = lista.filter((p) => p.estado !== 'hecho').slice(-12);
+    const fotos = new Map(await Promise.all(abiertos.map(async (p) => [p.id, await mini(p.foto)])));
+    return JSON.stringify(lista.map((p) => ({ id: p.id, titulo: p.titulo || '', cliente: p.cliente || '', estado: p.estado || 'pendiente', creado: p.creado || null, cambio: p.cambio || null, foto: fotos.get(p.id) || null, cantidad: p.cantidad || 1, fecha: p.fecha || '' })));
   } catch (e) { return null }
 })()`
 

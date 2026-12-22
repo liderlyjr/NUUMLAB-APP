@@ -1,6 +1,7 @@
 // Tablas para exportar a Excel y PDF: inventario, impresiones, gasto por mes y previsión.
 import type { AppData } from './types'
 import { entryCost } from './print-job'
+import { cuentaVenta, type Venta } from './ventas'
 import { monthlyStats, forecast, humanDays } from './stats'
 
 export type Cell = string | number
@@ -14,7 +15,7 @@ export interface Table {
 
 const day = (iso: string): string => iso.slice(0, 10)
 
-export function buildTables(data: AppData, now = new Date()): Table[] {
+export function buildTables(data: AppData, now = new Date(), ventas: Venta[] = []): Table[] {
   const price = data.settings.defaultPricePerKg ?? 0
   const spools = data.spools.filter((s) => !s.archived).sort((a, b) => `${a.brand}${a.material}${a.colorName}`.localeCompare(`${b.brand}${b.material}${b.colorName}`, 'es'))
   const inventario: Table = {
@@ -51,5 +52,15 @@ export function buildTables(data: AppData, now = new Date()): Table[] {
     header: ['Filamento', 'Color', 'Queda (g)', 'Gasto (g/día)', 'Aguanta', 'Se acaba sobre'],
     rows: forecast(data, +now).map((f) => [`${f.brand} ${f.material}`, f.colorName, f.remainingG, f.gramsPerDay, humanDays(f.daysLeft), day(f.runOutDate)])
   }
-  return [inventario, impresiones, meses, prevision]
+  if (!ventas.length) return [inventario, impresiones, meses, prevision]
+  const tablaVentas: Table = {
+    name: 'Ventas',
+    header: ['Fecha', 'Pedido', 'Cliente', 'Cantidad', 'Cobrado (€)', 'IVA (€)', 'Coste (€)', 'Ganancia (€)', 'Pagado', 'Canal'],
+    rows: ventas.map((v) => {
+      const c = cuentaVenta(v, data)
+      return [v.fecha, v.titulo, v.cliente ?? '', v.cantidad, v.cobrado, v.iva, c.coste, c.ganancia, v.pagado ? 'Sí' : 'No', v.canal ?? '']
+    }),
+    money: [4, 5, 6, 7]
+  }
+  return [inventario, impresiones, meses, prevision, tablaVentas]
 }

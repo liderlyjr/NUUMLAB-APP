@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import nuumLogo from './assets/nuum-logo.svg'
 import { ScanQR } from './components/ScanQR'
-import { ClipboardList, Calculator as CalcIcon, LayoutDashboard, Boxes, Palette, Compass, History, BarChart3, Search, Plus, FileUp, Sun, FileSpreadsheet, FileText, Sparkles, Keyboard, QrCode, ScanLine, Wand2, Settings as SettingsIcon, Wifi, WifiOff, Home as HomeIcon, Users as UsersIcon, LogIn } from 'lucide-react'
+import { ClipboardList, Calculator as CalcIcon, LayoutDashboard, Boxes, Palette, Compass, History, BarChart3, Search, Plus, FileUp, Sun, FileSpreadsheet, FileText, Sparkles, Keyboard, QrCode, ScanLine, Wand2, Settings as SettingsIcon, Wifi, WifiOff, Home as HomeIcon, Users as UsersIcon, LogIn, HandCoins } from 'lucide-react'
 import { useData } from './state'
 import { useI18n } from './i18n'
 import { Dashboard } from './pages/Dashboard'
@@ -14,6 +14,8 @@ import { MakerWorld } from './pages/MakerWorld'
 import { Orders } from './pages/Orders'
 import { Calculator } from './pages/Calculator'
 import { Home } from './pages/Home'
+import { Sales } from './pages/Sales'
+import type { VentaNueva } from './lib/ventas'
 import { Users } from './pages/Users'
 import { AccountGate } from './components/AccountGate'
 import type { AccountState } from '../../shared/account-types'
@@ -27,12 +29,13 @@ import { Shortcuts } from './components/Shortcuts'
 import { Tour } from './components/Tour'
 import { queueJobFile } from './components/PrintCheck'
 
-type Page = 'inicio' | 'usuarios' | 'pedidos' | 'calc' | 'panel' | 'envanter' | 'katalog' | 'makerworld' | 'gecmis' | 'stats' | 'ayarlar'
+type Page = 'inicio' | 'usuarios' | 'pedidos' | 'calc' | 'ventas' | 'panel' | 'envanter' | 'katalog' | 'makerworld' | 'gecmis' | 'stats' | 'ayarlar'
 
 const NAV_ALL: { id: Page; key: string; titleKey: string; icon: React.ElementType; group?: string; admin?: boolean }[] = [
   { id: 'inicio', key: 'nav.home', titleKey: 'title.home', icon: HomeIcon },
   { id: 'calc', key: 'nav.calc', titleKey: 'title.calc', icon: CalcIcon, group: 'nav.groupShop' },
   { id: 'pedidos', key: 'nav.orders', titleKey: 'title.orders', icon: ClipboardList, admin: true },
+  { id: 'ventas', key: 'nav.sales', titleKey: 'title.sales', icon: HandCoins },
   { id: 'panel', key: 'nav.dashboard', titleKey: 'title.dashboard', icon: LayoutDashboard, group: 'nav.groupFilament' },
   { id: 'envanter', key: 'nav.inventory', titleKey: 'title.inventory', icon: Boxes },
   { id: 'katalog', key: 'nav.catalog', titleKey: 'title.catalog', icon: Palette },
@@ -83,7 +86,7 @@ export default function App(): React.JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [toggle])
+  }, [toggle, isAdmin])
 
   // QR de las etiquetas: un lector de QR USB "escribe" el texto muy rápido; también vale pegarlo.
   // Si contiene NUUM:spool:<id>, se abre la ficha de esa bobina.
@@ -145,6 +148,15 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('nuum:news', on)
   }, [])
 
+  // «Apuntar venta» desde la calculadora: abre Ventas con el formulario relleno.
+  const [sale, setSale] = useState<VentaNueva | null>(null)
+  const saleUsed = useCallback(() => setSale(null), [])
+  useEffect(() => {
+    const on = (e: Event): void => { setSale((e as CustomEvent<VentaNueva>).detail); setPage('ventas') }
+    window.addEventListener('nuum:new-sale', on)
+    return () => window.removeEventListener('nuum:new-sale', on)
+  }, [])
+
   const goInv = (q: string): void => {
     setPage('envanter')
     setTimeout(() => window.dispatchEvent(new CustomEvent('nuum:search', { detail: q })), 80)
@@ -152,6 +164,7 @@ export default function App(): React.JSX.Element {
   const paletteBase: PaletteItem[] = [
     ...NAV.map((n) => ({ id: 'n' + n.id, group: t('pal.pages'), label: t(n.titleKey), icon: n.icon, run: () => setPage(n.id) })),
     { id: 'a-new', group: t('pal.actions'), label: t('kb.new'), icon: Plus, run: () => { setPage('envanter'); setTimeout(() => window.dispatchEvent(new Event('nuum:new-spool')), 80) } },
+    { id: 'a-sale', group: t('pal.actions'), label: 'Apuntar venta', icon: HandCoins, run: () => { setSale({}); setPage('ventas') } },
     { id: 'a-3mf', group: t('pal.actions'), label: t('kb.open'), icon: FileUp, run: () => { setPage('panel'); setTimeout(() => window.dispatchEvent(new Event('nuum:pick-job')), 80) } },
     { id: 'a-theme', group: t('pal.actions'), label: t('kb.theme'), icon: Sun, run: toggle },
     { id: 'a-xlsx', group: t('pal.actions'), label: t('exp.xlsx'), icon: FileSpreadsheet, run: () => { void window.api.exportData('xlsx') } },
@@ -267,9 +280,9 @@ export default function App(): React.JSX.Element {
           <div>
             <h1 className="text-[22px] font-bold leading-tight">{t(currentTitle)}</h1>
             <div className="text-xs text-gray-500 mt-0.5">
-              {page === 'inicio' ? t('home.sub') : page === 'usuarios' ? t('users.sub') : page === 'pedidos' ? t('orders.sub') : page === 'calc' ? t('calc.sub') : t('inv.headerSub', {
+              {page === 'inicio' ? t('home.sub') : page === 'usuarios' ? t('users.sub') : page === 'pedidos' ? t('orders.sub') : page === 'calc' ? t('calc.sub') : page === 'ventas' ? t('sales.sub') : t('inv.headerSub', {
                 n: data.spools.filter((s) => !s.archived && s.remainingG > 0).length,
-                kg: (data.spools.reduce((a, s) => a + s.remainingG, 0) / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 }) + ' kg'
+                kg: (data.spools.reduce((a, s) => a + (s.archived ? 0 : s.remainingG), 0) / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 }) + ' kg'
               })}
             </div>
           </div>
@@ -292,6 +305,7 @@ export default function App(): React.JSX.Element {
         <div key={page} className={page === 'pedidos' || page === 'usuarios' ? 'hidden' : 'flex-1 overflow-y-auto px-8 py-6 fade-in'}>
           {page === 'inicio' && <Home go={(p) => setPage(p)} account={account} admin={isAdmin} />}
           {page === 'calc' && <Calculator />}
+          {page === 'ventas' && <Sales draft={sale} onDraftUsed={saleUsed} admin={isAdmin} />}
           {page === 'panel' && <Dashboard />}
           {page === 'envanter' && <Inventory />}
           {page === 'katalog' && <Catalog />}

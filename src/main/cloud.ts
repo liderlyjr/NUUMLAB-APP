@@ -1,4 +1,5 @@
 import type { CloudTask, BoundDevice } from '../shared/types'
+import { normalizeHex } from '../shared/filament-match'
 
 type Region = 'global' | 'china'
 
@@ -32,13 +33,13 @@ export async function cloudLogin(account: string, password: string, region: Regi
     })
     if (!res.ok) {
       const txt = await res.text().catch(() => '')
-      return { ok: false, error: `Giriş başarısız (${res.status}). ${txt.slice(0, 200)}` }
+      return { ok: false, error: `No se pudo entrar (${res.status}). ${txt.slice(0, 200)}` }
     }
     const data: any = await res.json()
     if (data.accessToken) return { ok: true, token: data.accessToken }
     if (data.loginType === 'verifyCode') return { ok: false, needCode: true }
     if (data.loginType === 'tfa' || data.tfaKey) return { ok: false, needTfa: true }
-    return { ok: false, error: 'Beklenmeyen yanıt. Bölge (global/çin) doğru mu?' }
+    return { ok: false, error: 'Respuesta inesperada de Bambu. ¿Es correcta la región (global o China)?' }
   } catch (e: any) {
     return { ok: false, error: String(e?.message ?? e) }
   }
@@ -54,11 +55,11 @@ export async function cloudLoginCode(account: string, code: string, region: Regi
     })
     if (!res.ok) {
       const txt = await res.text().catch(() => '')
-      return { ok: false, error: `Kod doğrulanamadı (${res.status}). ${txt.slice(0, 200)}` }
+      return { ok: false, error: `No se pudo comprobar el código (${res.status}). ${txt.slice(0, 200)}` }
     }
     const data: any = await res.json()
     if (data.accessToken) return { ok: true, token: data.accessToken }
-    return { ok: false, error: 'Kod kabul edilmedi.' }
+    return { ok: false, error: 'Bambu no aceptó el código.' }
   } catch (e: any) {
     return { ok: false, error: String(e?.message ?? e) }
   }
@@ -70,10 +71,10 @@ export async function cloudUid(token: string, region: Region): Promise<{ ok: boo
     const res = await fetch(`${base(region)}/v1/design-user-service/my/preference`, {
       headers: { ...COMMON_HEADERS, Authorization: `Bearer ${token}` }
     })
-    if (!res.ok) return { ok: false, error: `Profil alınamadı (${res.status}).` }
+    if (!res.ok) return { ok: false, error: `No se pudo leer el perfil (${res.status}).` }
     const data: any = await res.json()
     const uid = Number(data?.uid)
-    if (!Number.isFinite(uid) || uid <= 0) return { ok: false, error: 'Kullanıcı kimliği bulunamadı.' }
+    if (!Number.isFinite(uid) || uid <= 0) return { ok: false, error: 'No se encontró tu usuario de Bambu.' }
     return { ok: true, uid }
   } catch (e: any) {
     return { ok: false, error: String(e?.message ?? e) }
@@ -89,13 +90,13 @@ export async function cloudDevices(
     const res = await fetch(`${base(region)}/v1/iot-service/api/user/bind`, {
       headers: { ...COMMON_HEADERS, Authorization: `Bearer ${token}` }
     })
-    if (res.status === 401 || res.status === 403) return { ok: false, expired: true, error: 'Oturum süresi doldu.' }
-    if (!res.ok) return { ok: false, error: `Cihazlar alınamadı (${res.status}).` }
+    if (res.status === 401 || res.status === 403) return { ok: false, expired: true, error: 'La sesión de Bambu ha caducado.' }
+    if (!res.ok) return { ok: false, error: `No se pudieron leer las impresoras (${res.status}).` }
     const data: any = await res.json()
     const list: any[] = Array.isArray(data?.devices) ? data.devices : []
     const devices: BoundDevice[] = list.map((d) => ({
       serial: String(d.dev_id ?? ''),
-      name: String(d.name ?? d.dev_id ?? 'Printer'),
+      name: String(d.name ?? d.dev_id ?? 'Impresora'),
       online: !!d.online
     }))
     return { ok: true, devices }
@@ -118,10 +119,10 @@ export async function cloudTasks(token: string, region: Region, limit = 50): Pro
     const res = await fetch(`${base(region)}/v1/user-service/my/tasks?limit=${limit}`, {
       headers: { ...COMMON_HEADERS, Authorization: `Bearer ${token}` }
     })
-    if (res.status === 401 || res.status === 403) return { ok: false, expired: true, error: 'Oturum süresi doldu.' }
+    if (res.status === 401 || res.status === 403) return { ok: false, expired: true, error: 'La sesión de Bambu ha caducado.' }
     if (!res.ok) {
       const txt = await res.text().catch(() => '')
-      return { ok: false, error: `Baskılar alınamadı (${res.status}). ${txt.slice(0, 200)}` }
+      return { ok: false, error: `No se pudieron leer las impresiones (${res.status}). ${txt.slice(0, 200)}` }
     }
     const data: any = await res.json()
     const hits: any[] = Array.isArray(data?.hits) ? data.hits : []
@@ -129,7 +130,8 @@ export async function cloudTasks(token: string, region: Region, limit = 50): Pro
       const filaments = Array.isArray(h.amsDetailMapping)
         ? h.amsDetailMapping.map((m: any) => ({
             type: m.filamentType,
-            color: m.sourceColor ? `#${String(m.sourceColor).replace('#', '').slice(0, 6).toUpperCase()}` : undefined,
+            // targetColor = color de la bobina que se usó; sourceColor = el que tenía el proyecto en el laminador.
+            color: normalizeHex(String(m.targetColor || m.sourceColor || '')),
             grams: typeof m.weight === 'number' ? m.weight : undefined,
             // Ranura global del AMS usada (0-15); 254/255 = bobina externa.
             trayIndex: Number.isInteger(m.ams) && m.ams >= 0 && m.ams < 64 ? m.ams : undefined
@@ -137,7 +139,7 @@ export async function cloudTasks(token: string, region: Region, limit = 50): Pro
         : []
       return {
         id: String(h.id ?? h.designId ?? Math.random()),
-        title: h.designTitle || h.title || 'Baskı',
+        title: h.designTitle || h.title || 'Impresión',
         grams: typeof h.weight === 'number' ? h.weight : 0,
         date: h.startTime || h.endTime || new Date().toISOString(),
         device: h.deviceName,

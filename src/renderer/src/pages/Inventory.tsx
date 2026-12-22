@@ -12,7 +12,8 @@ import { isOpened, needsBorder, clampPct } from '../lib/ui'
 import { SpoolModal } from '../components/SpoolModal'
 import { Modal } from '../components/Modal'
 import type { Spool, PrintLogEntry, AmsTray } from '../../../shared/types'
-import { syncAmsSpools } from '../../../shared/ams-sync'
+import { WhichSpool } from '../components/WhichSpool'
+import { syncAmsSpools, rfidGrams } from '../../../shared/ams-sync'
 import { spoolFromCatalog } from '../../../shared/filament-match'
 
 function UsageModal({ spool, onClose }: { spool: Spool | null; onClose: () => void }): React.JSX.Element {
@@ -268,8 +269,6 @@ function AmsPicker({ spool, units, all }: { spool: Spool; units: number; all: Sp
     return () => document.removeEventListener('mousedown', close)
   }, [open])
   const put = (u: number, sl: number): void => {
-    const other = all.find((s) => s.id !== spool.id && s.amsSlot === sl && (s.amsUnit ?? 0) === u)
-    if (other) updateSpool(other.id, { amsUnit: null, amsSlot: null })
     updateSpool(spool.id, { amsUnit: u, amsSlot: sl })
     setOpen(false)
   }
@@ -528,8 +527,8 @@ export function Inventory(): React.JSX.Element {
     : []
   const addFromTray = (tr: AmsTray): void => {
     const base = spoolFromCatalog({ type: tr.type, color: tr.colorHex }, catalog)
-    const remaining = tr.remainPercent !== undefined && tr.remainPercent >= 0 ? Math.round((base.netWeightG * tr.remainPercent) / 100) : base.remainingG
-    addSpool({ ...base, remainingG: remaining, amsUnit: tr.unit, amsSlot: tr.slot, rfidUid: tr.rfidUid, notes: 'Añadida desde el AMS' })
+    const remaining = rfidGrams(base, tr.remainPercent) ?? base.remainingG
+    addSpool({ ...base, remainingG: remaining, amsUnit: tr.unit, amsSlot: tr.slot, rfidUid: tr.rfidUid, rfidSpool: tr.spoolUuid, notes: 'Añadida desde el AMS' })
   }
   const colorFamilies = useMemo(() => {
     const m = new Map<string, number>()
@@ -689,9 +688,13 @@ export function Inventory(): React.JSX.Element {
                       {t('inv.slot', { n: tr.slot + 1 })}{amsUnits > 1 ? ` · AMS ${tr.unit + 1}` : ''}
                     </span>
                     <span className="w-12 h-12 rounded-full border-4 border-[#e2e2df]" style={{ background: tr.colorHex ?? '#999' }} />
-                    <span className="text-sm font-medium">{tr.type ?? '?'} · {tr.colorHex ?? ''}</span>
-                    <span className="text-[11px] text-gray-500 px-2">{t('inv.amsUnknown')}</span>
-                    <button className="btn-primary py-1 px-3 text-xs" onClick={() => addFromTray(tr)}><Plus size={12} /> {t('inv.amsAdd')}</button>
+                    <span className="text-sm font-medium">{tr.unset ? 'Filamento sin identificar' : `${tr.type ?? '?'} · ${tr.colorHex ?? ''}`}</span>
+                    <span className="text-[11px] text-gray-500 px-2">{tr.unset ? 'La impresora aún no sabe qué hay aquí. Dime cuál es.' : '¿Cuál de tus bobinas es? Me acordaré la próxima vez.'}</span>
+                    <WhichSpool
+                      filament={{ type: tr.type, color: tr.colorHex }}
+                      onPick={(id) => updateSpool(id, { amsUnit: tr.unit, amsSlot: tr.slot })}
+                      onNew={tr.unset ? undefined : () => addFromTray(tr)}
+                    />
                   </div>
                 ))}
                 {freeSlots.map((f) => (

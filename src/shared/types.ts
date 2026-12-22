@@ -122,6 +122,14 @@ export interface Spool {
   amsSlot?: number | null
   /** Bambu RFID etiket kimliği — AMS ile otomatik eşleştirme için */
   rfidUid?: string
+  /** Otros chips RFID vistos de la misma bobina (las Bambu llevan uno en cada cara). */
+  rfidTags?: string[]
+  /** Número de serie de la bobina Bambu (tray_uuid): es el mismo lea el AMS la cara que lea. */
+  rfidSpool?: string
+  /** Puesta a mano en su ranura: la app aprende lo que el AMS lee ahí la próxima vez que lo informe. */
+  amsPin?: boolean
+  /** Lo que el AMS dice cuando esta bobina está cargada («PLA|#F4EE2A»), aprendido al elegirla a mano. */
+  amsReads?: string[]
   temp?: TempProfile
   notes?: string
   /** Precio pagado por la bobina (€), para el coste real de cada pieza. */
@@ -251,13 +259,18 @@ export interface AppSettings {
 export interface AmsTray {
   unit: number
   slot: number
+  /** Ranura sin bobina. */
   empty: boolean
   type?: string
   brand?: string
   colorHex?: string
+  /** Color sin definir en la impresora: el AMS sabe que hay bobina, pero no cuál. */
+  unset?: boolean
   /** RFID kalan yüzde (-1 = bilinmiyor) */
   remainPercent?: number
   rfidUid?: string
+  /** tray_uuid: número de serie de la bobina Bambu (igual en sus dos chips). */
+  spoolUuid?: string
   nozzleMin?: number
   nozzleMax?: number
   /** Eşleşen envanter spool id'si */

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { VentasState } from '../../shared/ventas'
 import type { AccountState } from "../../shared/account-types"
 import type { OrderSummary } from "../../shared/orders"
 import type {
@@ -79,6 +80,9 @@ export interface RendererApi {
   onCalcChanged: (cb: () => void) => () => void
   ordersGet: () => Promise<OrderSummary | null>
   onOrders: (cb: (o: OrderSummary) => void) => () => void
+  salesLoad: () => Promise<VentasState>
+  salesSave: (state: VentasState) => Promise<boolean>
+  onSalesChanged: (cb: () => void) => () => void
   accountGet: () => Promise<AccountState>
   accountRefresh: () => Promise<AccountState>
   accountLogin: () => Promise<AccountState>

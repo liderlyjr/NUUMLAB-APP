@@ -8,6 +8,29 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.0.11',
+    date: '2026-12-22',
+    title: 'Tus bobinas, tus ventas',
+    items: [
+      'Al cargar una bobina en el AMS la app usa la de tu inventario. Antes, con la A1, los avisos a medias de la impresora hacían que las bobinas «salieran» del AMS y te ofreciera una nueva.',
+      'Si no la reconoce, te pregunta cuál de tus bobinas es y se acuerda para la próxima vez. Añadir una nueva es la última opción.',
+      'La bobina que pones a mano en una ranura se queda ahí, aunque el color de la impresora no coincida.',
+      'Nueva pestaña Ventas: lo que cobras, lo que te costó de verdad según tus impresiones, lo que ganas y quién te debe. Desde la calculadora, «Apuntar venta» lo rellena solo.',
+      'Inicio enseña los pedidos ordenados por fecha de entrega y la ganancia del mes.',
+      'La calculadora ya no puede pisar los productos guardados en el otro PC.'
+    ]
+  },
+  {
+    version: '0.0.10',
+    date: '2026-12-18',
+    title: 'El AMS respeta tu inventario',
+    items: [
+      'El AMS ya no pone una bobina usada a 1000 g: si la impresora no sabe cuánto queda (100 %), manda lo que dice tu inventario.',
+      'Las bobinas Bambu se reconocen aunque las metas giradas (el AMS lee el chip de la otra cara), en vez de salir como bobina nueva.',
+      'Si tienes una bobina abierta y otra precintada del mismo color, el AMS se queda con la abierta.'
+    ]
+  },
+  {
     version: '0.0.9',
     date: '2026-12-15',
     title: 'QR que abren tu bobina',

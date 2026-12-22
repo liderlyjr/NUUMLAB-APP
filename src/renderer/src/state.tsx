@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react'
-import { syncAmsSpools } from '../../shared/ams-sync'
+import { placeInSlot, syncAmsSpools } from '../../shared/ams-sync'
+import { spoolFits, teachSpool } from '../../shared/filament-match'
 import { deductionsCost } from '../../shared/print-job'
 import type {
   AppData,
@@ -99,44 +100,6 @@ function applyDeductions(
   })
 }
 
-function hexToRgb(hex?: string): [number, number, number] | null {
-  if (!hex) return null
-  const c = hex.replace('#', '')
-  if (c.length < 6) return null
-  return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)]
-}
-
-function colorDistance(a?: string, b?: string): number {
-  const ra = hexToRgb(a)
-  const rb = hexToRgb(b)
-  if (!ra || !rb) return Infinity
-  return Math.sqrt((ra[0] - rb[0]) ** 2 + (ra[1] - rb[1]) ** 2 + (ra[2] - rb[2]) ** 2)
-}
-
-/** Bulut baskısındaki filamente en uygun spool'u tahmin et (tür + en yakın renk). */
-export function bestSpoolMatch(
-  filament: { type?: string; color?: string } | undefined,
-  spools: Spool[]
-): Spool | null {
-  const active = spools.filter((s) => !s.archived && s.remainingG > 0)
-  if (active.length === 0) return null
-  let candidates = active
-  if (filament?.type) {
-    const sameType = active.filter((s) => s.type.toLowerCase() === filament.type!.toLowerCase())
-    if (sameType.length) candidates = sameType
-  }
-  let best: Spool | null = null
-  let bestDist = Infinity
-  for (const s of candidates) {
-    const d = colorDistance(s.colorHex, filament?.color)
-    if (d < bestDist) {
-      bestDist = d
-      best = s
-    }
-  }
-  return best
-}
-
 export function DataProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [data, setData] = useState<AppData>(EMPTY)
   const [catalog, setCatalog] = useState<CatalogBrand[]>([])
@@ -193,15 +156,23 @@ export function DataProvider({ children }: { children: React.ReactNode }): React
     // kısmen kullanılmış (kalan < dolu) eklenirse otomatik açık say
     const opened = s.opened || s.remainingG < s.netWeightG - 0.5
     const id = uid()
-    setData((p) => ({ ...p, spools: [{ ...s, opened, id, createdAt: now, updatedAt: now }, ...p.spools] }))
+    setData((p) => {
+      const spools = [{ ...s, opened, id, createdAt: now, updatedAt: now }, ...p.spools]
+      return { ...p, spools: s.amsSlot != null ? placeInSlot(spools, id, s.amsUnit ?? 0, s.amsSlot, now) : spools }
+    })
     return id
   }
 
   const updateSpool: DataContextValue['updateSpool'] = (id, patch) => {
-    setData((p) => ({
-      ...p,
-      spools: p.spools.map((s) => (s.id === id ? { ...s, ...patch, updatedAt: new Date().toISOString() } : s))
-    }))
+    setData((p) => {
+      const now = new Date().toISOString()
+      const old = p.spools.find((s) => s.id === id)
+      const spools = p.spools.map((s) => (s.id === id ? { ...s, ...patch, updatedAt: now } : s))
+      // Ponerla a mano en una ranura manda sobre lo que crea el AMS, y se recuerda para la próxima vez.
+      const { amsSlot: slot, amsUnit: unit } = patch
+      if (slot != null) return { ...p, spools: old?.amsSlot === slot && (old.amsUnit ?? 0) === (unit ?? 0) ? spools : placeInSlot(spools, id, unit ?? 0, slot, now) }
+      return { ...p, spools: slot === null ? spools.map((s) => (s.id === id ? { ...s, amsPin: undefined } : s)) : spools }
+    })
   }
 
   const deleteSpool: DataContextValue['deleteSpool'] = (id) => {
@@ -282,6 +253,11 @@ export function DataProvider({ children }: { children: React.ReactNode }): React
           : []
         const cost = deductions.length ? deductionsCost(deductions, spools, p.settings.defaultPricePerKg ?? 0) : null
         if (deductions.length) spools = applyDeductions(spools, deductions)
+        // Si elegiste una bobina que la app no habría reconocido, la próxima vez ya sabrá que es esa.
+        if (r.include) for (const it of r.items) {
+          const sp = it.spoolId ? spools.find((s) => s.id === it.spoolId) : undefined
+          if (sp && !spoolFits(sp, it)) spools = teachSpool(spools, sp.id, it)
+        }
         fresh.push({
           costEUR: cost?.costEUR,
           costApprox: cost?.approx,

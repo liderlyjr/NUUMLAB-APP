@@ -1,7 +1,7 @@
 // Lo que necesita una impresión (leído del 3MF, del G-code o de Bambu Cloud) frente a lo que hay
 // en las bobinas: aviso antes de imprimir, descuento al terminar, coste por pieza y lista de compra.
 import type { AmsTray, PrintLogEntry, Spool } from './types'
-import { colorDistance, KNOWN_COLOR_DISTANCE, normalizeHex } from './filament-match'
+import { colorDistance, normalizeHex, sameType, spoolFits as fits, wasTaught } from './filament-match'
 
 /** Un filamento de una impresión. */
 export interface JobFilament {
@@ -56,11 +56,6 @@ export interface CheckResult {
   costApprox: boolean
 }
 
-const sameType = (a?: string, b?: string): boolean => !a || !b || a.trim().toLowerCase() === b.trim().toLowerCase()
-
-const fits = (s: Spool, f: { type?: string; color?: string }): boolean =>
-  sameType(s.type, f.type) && (!normalizeHex(f.color) || colorDistance(s.colorHex, f.color) <= KNOWN_COLOR_DISTANCE)
-
 export const trayIndexOf = (s: Spool): number | undefined =>
   s.amsSlot != null ? (s.amsUnit ?? 0) * 4 + s.amsSlot : undefined
 
@@ -77,12 +72,24 @@ export function spoolForFilament(f: { type?: string; color?: string; trayIndex?:
   const candidates = active.filter((s) => fits(s, f))
   if (!candidates.length) return undefined
   return [...candidates].sort((a, b) =>
+    Number(wasTaught(b, f)) - Number(wasTaught(a, f)) ||
     Number(trayIndexOf(b) !== undefined) - Number(trayIndexOf(a) !== undefined) ||
     Number(b.remainingG > 0) - Number(a.remainingG > 0) ||
     Number(b.opened) - Number(a.opened) ||
     colorDistance(a.colorHex, f.color) - colorDistance(b.colorHex, f.color) ||
     a.remainingG - b.remainingG
   )[0]
+}
+
+/**
+ * La ranura que usó una impresión solo sirve para saber la bobina si sigue siendo la misma: en una impresión
+ * de hace días, si la bobina que hay ahora ahí no se parece, se olvida la ranura y se busca por tipo y color.
+ */
+export function trustedTray(f: { type?: string; color?: string; trayIndex?: number }, spools: Spool[], date: string, now = Date.now()): number | undefined {
+  if (f.trayIndex === undefined) return undefined
+  const s = spools.find((x) => !x.archived && trayIndexOf(x) === f.trayIndex)
+  if (!s || !sameType(s.type, f.type)) return undefined
+  return fits(s, f) || now - +new Date(date) < 12 * 3600_000 ? f.trayIndex : undefined
 }
 
 /** Precio por gramo de una bobina (o el precio por defecto si no tiene). */

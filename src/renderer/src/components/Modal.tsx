@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
 interface Props {
@@ -22,7 +23,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: Props): 
 
   if (!open) return null
 
-  return (
+  // Fuera de la página: la animación de entrada de cada pestaña hacía que «toda la ventana» fuese solo esa zona.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       onMouseDown={onClose}
@@ -40,6 +42,7 @@ export function Modal({ open, onClose, title, children, footer, wide }: Props): 
         <div className="px-5 py-4 overflow-y-auto">{children}</div>
         {footer && <div className="px-5 py-4 border-t border-ink-600/60 flex justify-end gap-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
