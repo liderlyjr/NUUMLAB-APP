@@ -4,6 +4,8 @@ import { loadCalc, saveCalc, fetchPvpc } from './calc-store'
 import { loadAccount, getAccount, refreshAccount, login as accountLogin, logout as accountLogout, onAccountChange, pullData, pushData, markPushed, askWhichCopy, ACCOUNT_WEB } from './account'
 import { sharedView, LOCAL_SETTINGS } from '../shared/sync-merge'
 import { mergeCalc } from '../shared/calc-merge'
+import { mergeVentas } from '../shared/ventas'
+import { loadSales, saveSales } from './sales-store'
 import { getOrders, onOrders, watchOrdersWebview } from './orders-peek'
 import { autoUpdater } from 'electron-updater'
 import { join } from 'path'
@@ -18,7 +20,7 @@ import { readdirSync, readFileSync, unlinkSync } from 'fs'
 import { dirname } from 'path'
 import { getSharedFile } from './store'
 import { handlePrinterState, rememberCheckedJob, plannedFor } from './print-watch'
-import { deductionsCost, deductionsForJob, newlyLow, type CheckResult, type JobFilament } from '../shared/print-job'
+import { deductionsCost, deductionsForJob, newlyLow, trustedTray, type CheckResult, type JobFilament } from '../shared/print-job'
 import { mergeData } from '../shared/sync-merge'
 import { readStudioProfiles, findStudioPath } from './studio'
 import { connectPrinter, connectCloud, disconnectPrinter, getAmsState, onAmsState, refreshPrinter } from './printer'
@@ -27,8 +29,7 @@ import { cloudLogin, cloudLoginCode, cloudTasks, cloudUid, cloudDevices } from '
 import { mwSearch, mwColors, mwSearchBrowser } from './makerworld'
 import { SEED_CATALOG } from '../shared/catalog'
 import { getRemoteCatalog, getRemoteCatalogStatus, syncRemoteCatalog } from './remote-catalog'
-import { isKnownFilament, filamentKey, spoolFromCatalog, normalizeHex } from '../shared/filament-match'
-import type { OrderSummary } from '../shared/orders'
+import { isKnownFilament, filamentKey, spoolFromCatalog, normalizeHex, closestSpools, sameType, teachSpool } from '../shared/filament-match'
 import type { AppData, SyncConflict, CatalogBrand, CloudTask, PrintLogEntry, PrinterSettings, Spool } from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
@@ -95,18 +96,13 @@ const describeInventory = (d: AppData | null | undefined): string => {
 }
 const when = (iso?: string): string => (iso ? new Date(iso).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '')
 
-/** La lista de pedidos también se guarda en la cuenta (solo lectura: se editan en la pestaña Pedidos). */
-async function pushOrders(o: OrderSummary): Promise<void> {
-  try { await pushData('pedidos', o.pedidos) } catch { /* se reintenta con el siguiente cambio */ }
-}
-
 let syncing = false
 let syncAgain = false
 
 // La cuenta es el almacén principal del inventario y la calculadora (la carpeta de Drive es opcional,
 // solo una copia más). Cada PC guarda aquí lo último que sabe que hay en la cuenta ("base"), para
 // combinar a tres bandas: lo de este PC, lo de la cuenta y lo que ambos tenían en común.
-type CloudBase = { owner?: string; filamento?: AppData; calculadora?: unknown }
+type CloudBase = { owner?: string; filamento?: AppData; calculadora?: unknown; ventas?: unknown }
 const cloudBaseFile = (): string => join(app.getPath('userData'), 'nuum-nube-base.json')
 function readCloudBase(): CloudBase {
   try { return existsSync(cloudBaseFile()) ? (JSON.parse(readFileSync(cloudBaseFile(), 'utf-8')) as CloudBase) : {} } catch { return {} }
@@ -133,8 +129,9 @@ async function syncAccountData(firstLogin: boolean, force = false): Promise<void
     const nb: CloudBase = prevBase.owner === userId ? prevBase : { owner: userId }
 
     // ── Inventario ──
-    const local = loadData()
     const cloud = await pullData('filamento')
+    // Se lee después de descargar: lo que cambies mientras tanto (o termine de imprimirse) no se pierde.
+    let local = loadData()
     const cloudInv = isInventory(cloud?.payload) ? (cloud!.payload as AppData) : null
     let merged = local
     if (cloudInv) {
@@ -145,6 +142,7 @@ async function syncAccountData(firstLogin: boolean, force = false): Promise<void
         // Si este PC traía el inventario de OTRA cuenta, no se mezclan: se pregunta.
         if (otherAccount && hasInventory(local) && !sameData(sharedView(local), cloudInv)) {
           pick = await askWhichCopy(mainWindow, 'un inventario de filamento', `${describeInventory(cloudInv)} (guardado en ${cloud?.device || 'otro PC'} el ${when(cloud?.updated)})`, `${describeInventory(local)} (de otra cuenta)`)
+          local = merged = loadData()
         }
         if (pick === 'merge') merged = mergeData(null, local, cloudInv)
         else if (pick === 'cloud') {
@@ -165,8 +163,8 @@ async function syncAccountData(firstLogin: boolean, force = false): Promise<void
     nb.filamento = invOut
 
     // ── Calculadora ──
-    const localCalc = loadCalc()
     const cloudCalc = await pullData('calculadora')
+    const localCalc = loadCalc()
     const cloudPayload = cloudCalc?.payload ?? null
     let calcOut: unknown = localCalc
     if (cloudPayload) {
@@ -182,6 +180,25 @@ async function syncAccountData(firstLogin: boolean, force = false): Promise<void
       else markPushed('calculadora', calcOut)
       nb.calculadora = calcOut
     }
+    writeCloudBase(nb)
+
+    // ── Ventas ── (en el registro «pedidos» de la cuenta, que hasta la 0.0.10 no se llegó a usar)
+    const cloudRaw = (await pullData('pedidos'))?.payload as { ventas?: unknown } | null | undefined
+    const cloudSales = Array.isArray(cloudRaw?.ventas) ? cloudRaw : null
+    const localSales = loadSales()
+    // Las ventas de otra cuenta que usó este PC no se mezclan con las de esta: se guardan en una copia.
+    if (otherAccount && localSales.ventas.length) namedBackup('ventas-de-otra-cuenta', localSales)
+    // Si la cuenta aún no tiene ventas no se usa la base: si no, parecería que se borraron allí.
+    const salesOut = mergeVentas(cloudSales ? (nb.ventas ?? null) : null, otherAccount ? null : localSales, cloudSales)
+    if (!sameData(salesOut, localSales)) {
+      saveSales(salesOut)
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('sales:changed')
+    }
+    if (salesOut.ventas.length || cloudSales) {
+      if (force || !sameData(salesOut, cloudSales)) await pushData('pedidos', salesOut, true)
+      else markPushed('pedidos', salesOut)
+    }
+    nb.ventas = salesOut
     writeCloudBase(nb)
     if (firstLogin) console.log('[cuenta] primera sincronización hecha')
   } catch (e) {
@@ -280,40 +297,51 @@ function buildCatalog(): CatalogBrand[] {
   return [...merged.values()].sort((a, b) => a.brand.localeCompare(b.brand))
 }
 
-/** Pregunta si añadir al inventario los filamentos de las impresiones nuevas que no están en él. */
-async function addUnknownFilaments(data: AppData, tasks: CloudTask[]): Promise<AppData> {
+/** Lo que gastó una impresión, sin fiarse de la ranura si desde entonces se cambió la bobina. */
+const taskFilaments = (task: CloudTask, spools: Spool[]): CloudTask['filaments'] =>
+  (task.filaments ?? []).map((f) => ({ ...f, trayIndex: trustedTray(f, spools, task.date) }))
+
+const newId = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
+const spoolName = (s: Pick<Spool, 'brand' | 'material' | 'colorName'>): string => `${s.brand} ${s.material} · ${s.colorName}`
+
+/**
+ * Pregunta de qué bobina salieron los filamentos que no se reconocen: una de las tuyas (lo más normal; la app
+ * lo recuerda para la próxima vez) o una nueva. Devuelve lo que hay que hacer sobre el inventario del momento,
+ * porque mientras se contesta pueden terminar impresiones o llegar cambios de otro PC.
+ */
+async function askUnknownFilaments(tasks: CloudTask[]): Promise<(d: AppData) => AppData> {
+  const known = loadData().spools
   const unknown = new Map<string, { type?: string; color?: string; task: string }>()
   for (const task of tasks) {
-    for (const f of task.filaments ?? []) {
-      if (!isKnownFilament(f, data.spools) && !unknown.has(filamentKey(f))) unknown.set(filamentKey(f), { ...f, task: task.title })
+    for (const f of taskFilaments(task, known)) {
+      if (f.trayIndex === undefined && !isKnownFilament(f, known) && !unknown.has(filamentKey(f))) unknown.set(filamentKey(f), { type: f.type, color: f.color, task: task.title })
     }
   }
-  if (!unknown.size || !mainWindow || mainWindow.isDestroyed()) return data
-  const catalog = buildCatalog()
-  const proposals = [...unknown.values()].map((u) => ({ u, spool: spoolFromCatalog(u, catalog) }))
-  const lines = proposals.map(({ u, spool }) => `• ${spool.brand} ${spool.material} · ${spool.colorName} (${spool.type} ${normalizeHex(u.color)}) — «${u.task}»`)
-  const one = proposals.length === 1
-  const answer = await dialog.showMessageBox(mainWindow, {
-    type: 'question',
-    title: one ? 'Filamento nuevo detectado' : 'Filamentos nuevos detectados',
-    message: one
-      ? 'La impresión usó un filamento que no está en tu inventario.'
-      : `Las impresiones usaron ${proposals.length} filamentos que no están en tu inventario.`,
-    detail: `${lines.join('\n')}\n\n¿Deseas agregar${one ? 'lo' : 'los'} al inventario? Se descontará de la bobina nueva lo que gastó la impresión.`,
-    buttons: [one ? 'Sí, agregarlo' : 'Sí, agregarlos', 'No'],
-    defaultId: 0,
-    cancelId: 1,
-    noLink: true
-  })
-  if (answer.response !== 0) return data
-  const now = new Date().toISOString()
-  const added: Spool[] = proposals.map(({ spool }) => ({
-    ...spool,
-    id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4),
-    createdAt: now,
-    updatedAt: now
-  }))
-  return { ...data, spools: [...added, ...data.spools] }
+  const steps: ((d: AppData) => AppData)[] = []
+  const catalog = unknown.size ? buildCatalog() : []
+  for (const u of unknown.values()) {
+    if (!mainWindow || mainWindow.isDestroyed()) break
+    const mine = closestSpools(u, loadData().spools).filter((s) => sameType(s.type, u.type)).slice(0, 3)
+    const proposal = spoolFromCatalog(u, catalog)
+    const answer = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      title: '¿De qué bobina salió?',
+      message: `«${u.task}» usó ${u.type ?? 'un filamento'} ${normalizeHex(u.color) ?? ''} y no sé qué bobina es.`,
+      detail: `${mine.length ? 'Si es una de las tuyas, elígela: se descuenta de ella y la próxima vez la reconozco sola.\n' : ''}Si es nueva, se añade como ${spoolName(proposal)} con lo que gastó ya descontado.`,
+      buttons: [...mine.map((s) => `Es mi ${spoolName(s)} (${Math.round(s.remainingG)} g)`), 'Es una bobina nueva', 'No descontar'],
+      defaultId: 0,
+      cancelId: mine.length + 1,
+      noLink: true
+    })
+    const pick = mine[answer.response]
+    if (pick) steps.push((d) => ({ ...d, spools: teachSpool(d.spools, pick.id, u) }))
+    else if (answer.response === mine.length) {
+      const now = new Date().toISOString()
+      const spool: Spool = { ...proposal, id: newId(), createdAt: now, updatedAt: now }
+      steps.push((d) => ({ ...d, spools: [spool, ...d.spools] }))
+    }
+  }
+  return (d) => steps.reduce((x, f) => f(x), d)
 }
 
 /**
@@ -328,7 +356,7 @@ function importCloudTasks(data: AppData, tasks: CloudTask[], factor = 1): AppDat
   const defaultPrice = data.settings.defaultPricePerKg ?? 0
   for (const task of tasks) {
     if (imported.has(task.id)) continue
-    const list = task.filaments?.length ? task.filaments : [{ grams: task.grams }]
+    const list: CloudTask['filaments'] = task.filaments?.length ? taskFilaments(task, spools) : [{ grams: task.grams }]
     const filaments: JobFilament[] = list.map((f, i) => ({
       id: i + 1,
       type: f.type,
@@ -404,7 +432,8 @@ async function syncCloudHistoryOnStartup(): Promise<void> {
     if (!fresh.length) return
 
     if (data.settings.cloudHistoryAutoImport) {
-      persist(importCloudTasks(await addUnknownFilaments(data, fresh), fresh))
+      const apply = await askUnknownFilaments(fresh)
+      persist(importCloudTasks(apply(loadData()), fresh))
       return
     }
     if (!mainWindow || mainWindow.isDestroyed()) return
@@ -423,16 +452,16 @@ async function syncCloudHistoryOnStartup(): Promise<void> {
       noLink: true
     })
     if (answer.response === 0) {
-      persist(importCloudTasks(await addUnknownFilaments(data, fresh), fresh))
+      const apply = await askUnknownFilaments(fresh)
+      persist(importCloudTasks(apply(loadData()), fresh))
     } else if (answer.response === 1) {
-      const nextIgnored = [...(data.settings.cloudHistoryIgnoredIds ?? []), ...fresh.map((task) => task.id)]
-      persist({ ...data, settings: { ...data.settings, cloudHistoryIgnoredIds: [...new Set(nextIgnored)].slice(-300) } })
+      const now = loadData()
+      const nextIgnored = [...(now.settings.cloudHistoryIgnoredIds ?? []), ...fresh.map((task) => task.id)]
+      persist({ ...now, settings: { ...now.settings, cloudHistoryIgnoredIds: [...new Set(nextIgnored)].slice(-300) } })
     } else if (answer.response === 2) {
-      const updated = importCloudTasks(await addUnknownFilaments({
-        ...data,
-        settings: { ...data.settings, cloudHistoryAutoImport: true }
-      }, fresh), fresh)
-      persist(updated)
+      const apply = await askUnknownFilaments(fresh)
+      const now = apply(loadData())
+      persist(importCloudTasks({ ...now, settings: { ...now.settings, cloudHistoryAutoImport: true } }, fresh))
     }
   } catch (error) {
     console.error('[cloud-history] Error al actualizar el historial:', error)
@@ -533,7 +562,7 @@ function registerIpc(): void {
   ipcMain.handle('studio:pickPath', async () => {
     if (!mainWindow) return null
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Bambu Studio klasörünü seç',
+      title: 'Elige la carpeta de Bambu Studio',
       properties: ['openDirectory']
     })
     return res.canceled ? null : res.filePaths[0]
@@ -545,17 +574,17 @@ function registerIpc(): void {
   // Bambu Cloud üzerinden bağlan (herhangi bir ağdan; LAN gerekmez)
   ipcMain.handle('printer:connectCloud', async (_e, serial: string) => {
     const { cloud } = loadData().settings
-    if (!cloud?.token) return { ok: false, error: 'Önce Bambu Cloud girişi yapın' }
-    if (!serial) return { ok: false, error: 'Yazıcı seçilmedi' }
+    if (!cloud?.token) return { ok: false, error: 'Primero inicia sesión en Bambu Cloud' }
+    if (!serial) return { ok: false, error: 'No has elegido impresora' }
     const uidRes = await cloudUid(cloud.token, cloud.region)
-    if (!uidRes.ok || !uidRes.uid) return { ok: false, error: uidRes.error ?? 'Kullanıcı kimliği alınamadı' }
+    if (!uidRes.ok || !uidRes.uid) return { ok: false, error: uidRes.error ?? 'No se pudo leer tu usuario de Bambu' }
     return connectCloud({ serial, uid: uidRes.uid, token: cloud.token, region: cloud.region })
   })
 
   // Bambu Cloud'a bağlı yazıcıları listele
   ipcMain.handle('printer:cloudDevices', () => {
     const { cloud } = loadData().settings
-    if (!cloud?.token) return { ok: false, error: 'Önce Bambu Cloud girişi yapın' }
+    if (!cloud?.token) return { ok: false, error: 'Primero inicia sesión en Bambu Cloud' }
     return cloudDevices(cloud.token, cloud.region)
   })
   ipcMain.handle('printer:disconnect', () => {
@@ -579,12 +608,12 @@ function registerIpc(): void {
   // MakerWorld (renk uyumlu proje bulucu) — stored cloud token kullanır
   ipcMain.handle('mw:search', (_e, opts: { q?: string; navKey?: string; offset?: number; limit?: number }) => {
     const { cloud } = loadData().settings
-    if (!cloud?.token) return { ok: false, error: 'Önce Bambu Cloud girişi yapın' }
+    if (!cloud?.token) return { ok: false, error: 'Primero inicia sesión en Bambu Cloud' }
     return mwSearch(cloud.token, opts)
   })
   ipcMain.handle('mw:colors', (_e, id: number) => {
     const { cloud } = loadData().settings
-    if (!cloud?.token) return { ok: false, error: 'Önce Bambu Cloud girişi yapın' }
+    if (!cloud?.token) return { ok: false, error: 'Primero inicia sesión en Bambu Cloud' }
     return mwColors(cloud.token, id)
   })
   ipcMain.handle('mw:searchBrowser', (_e, keyword: string, scrolls?: number) => mwSearchBrowser(keyword, scrolls))
@@ -643,7 +672,7 @@ function registerIpc(): void {
     })
     if (res.canceled || !res.filePath) return { ok: false, canceled: true }
     try {
-      const tables = buildTables(loadData())
+      const tables = buildTables(loadData(), new Date(), loadSales().ventas)
       const buf = kind === 'xlsx' ? makeXlsx(tables) : await makePdf(makeReportHtml(tables, 'Nuum Lab · Control de filamento', new Date().toLocaleDateString('es-ES', { dateStyle: 'long' })))
       writeFileSync(res.filePath, buf)
       return { ok: true, file: res.filePath }
@@ -699,6 +728,8 @@ function registerIpc(): void {
     return getAccount()
   })
   ipcMain.handle('calc:save', (_e, state: unknown) => { const ok = saveCalc(state); scheduleAccountSync(); return ok })
+  ipcMain.handle('sales:load', () => loadSales())
+  ipcMain.handle('sales:save', (_e, state: unknown) => { const ok = saveSales(state); scheduleAccountSync(); return ok })
   ipcMain.handle('calc:pvpc', () => fetchPvpc())
 
   ipcMain.handle('job:read', (_e, file: string) => {
@@ -766,6 +797,7 @@ const SHOT_PAGES: [string, string][] = [
   ['nav-inicio', 'home'],
   ['nav-pedidos', 'orders'],
   ['nav-calc', 'calculator'],
+  ['nav-ventas', 'sales'],
   ['nav-panel', 'dashboard'],
   ['nav-envanter', 'inventory'],
   ['nav-katalog', 'catalog'],
@@ -837,7 +869,6 @@ app.whenReady().then(() => {
   loadAccount()
   onOrders((o) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('orders:changed', o)
-    void pushOrders(o)
   })
   onAccountChange((s) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('account:changed', s) })
   // Comprueba la cuenta al abrir y sube los cambios cada 30 s.

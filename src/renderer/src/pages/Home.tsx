@@ -1,16 +1,18 @@
 // Inicio: resumen de todo (calculadora, pedidos, filamento) en una pantalla.
 import React, { useEffect, useMemo, useState } from 'react'
-import { Calculator as CalcIcon, ClipboardList, Boxes, AlertTriangle, TrendingDown, Scale, Printer, ArrowRight, UserRound, Cloud, CloudOff } from 'lucide-react'
+import { Calculator as CalcIcon, ClipboardList, Boxes, AlertTriangle, TrendingDown, Scale, Printer, ArrowRight, HandCoins, UserRound, Cloud, CloudOff } from 'lucide-react'
 import { useData } from '../state'
 import { BigStat } from '../components/ui'
 import { ColorSwatch } from '../components/bits'
 import { euro } from '../components/PrintCheck'
 import { monthlyStats } from '../../../shared/stats'
-import { calcular, num, BASE_FORM, type CalcState } from '../lib/calc'
+import { type CalcState } from '../lib/calc'
+import { precioProducto } from '../lib/ventas'
+import { diasHasta, hoyLocal, resumenVentas, textoPlazo, type Venta } from '../../../shared/ventas'
 import { ORDER_STATES, type OrderSummary } from '../../../shared/orders'
 import type { AccountState } from '../../../shared/account-types'
 
-type Go = (p: 'calc' | 'pedidos' | 'panel' | 'envanter' | 'ayarlar' | 'usuarios') => void
+type Go = (p: 'calc' | 'pedidos' | 'ventas' | 'panel' | 'envanter' | 'ayarlar' | 'usuarios') => void
 
 const fecha = (ms: number | string | null | undefined): string =>
   ms ? new Date(ms).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) : ''
@@ -35,6 +37,7 @@ function Section({ icon: Icon, title, action, onAction, children }: { icon: Reac
 export function Home({ go, account, admin }: { go: Go; account: AccountState | null; admin: boolean }): React.JSX.Element {
   const { data, ams } = useData()
   const [calc, setCalc] = useState<CalcState | null>(null)
+  const [ventas, setVentas] = useState<Venta[]>([])
   const [orders, setOrders] = useState<OrderSummary | null>(null)
 
   useEffect(() => {
@@ -43,7 +46,10 @@ export function Home({ go, account, admin }: { go: Go; account: AccountState | n
     const off = window.api.onCalcChanged(load)
     void window.api.ordersGet().then(setOrders)
     const off2 = window.api.onOrders(setOrders)
-    return () => { off(); off2() }
+    const loadSales = (): void => void window.api.salesLoad().then((s) => setVentas(s.ventas))
+    loadSales()
+    const off3 = window.api.onSalesChanged(loadSales)
+    return () => { off(); off2(); off3() }
   }, [])
 
   // ── Filamento
@@ -56,19 +62,9 @@ export function Home({ go, account, admin }: { go: Go; account: AccountState | n
   // ── Calculadora: productos guardados con su precio con el perfil actual
   const productos = useMemo(() => {
     if (!calc?.productos?.length) return []
-    const p = calc.perfiles.find((x) => x.id === calc.actual) ?? calc.perfiles[0]
-    if (!p) return []
     return calc.productos.slice(-5).reverse().map((prod) => {
-      const f = { ...BASE_FORM, ...prod }
-      const sp = f.material?.startsWith('spool:') ? data.spools.find((s) => 'spool:' + s.id === f.material) : undefined
-      const pkg = sp?.priceEUR && sp.netWeightG ? (sp.priceEUR / sp.netWeightG) * 1000 : num(p.pkg)
-      const q = Math.max(1, Math.round(num(f.cantidad)) || 1)
-      try {
-        const r = calcular({ f, p, kwh: num(p.kwh), pkg }, q)
-        return { id: prod.id, nombre: prod.nombre || 'Sin nombre', unit: r.unit, ganancia: r.gan, q, modo: f.modo }
-      } catch {
-        return { id: prod.id, nombre: prod.nombre || 'Sin nombre', unit: NaN, ganancia: NaN, q, modo: f.modo }
-      }
+      const x = precioProducto(prod, calc, data.spools)
+      return { id: prod.id, nombre: prod.nombre || 'Sin nombre', unit: x?.r.unit ?? NaN, ganancia: x?.r.gan ?? NaN, q: x?.q ?? 1, modo: prod.modo }
     })
   }, [calc, data.spools])
   const perfil = calc?.perfiles.find((x) => x.id === calc.actual)
@@ -76,8 +72,15 @@ export function Home({ go, account, admin }: { go: Go; account: AccountState | n
   // ── Pedidos
   const ps = orders?.pedidos ?? []
   const count = (k: string): number => ps.filter((p) => p.estado === k).length
-  const abiertos = ps.filter((p) => p.estado !== 'hecho').sort((a, b) => (b.cambio ?? b.creado ?? 0) - (a.cambio ?? a.creado ?? 0)).slice(0, 5)
+  const abiertos = ps.filter((p) => p.estado !== 'hecho')
+    .map((p) => ({ ...p, dias: diasHasta(p.fecha) }))
+    // Primero lo que tiene fecha de entrega, lo más urgente arriba; después lo último que se movió.
+    .sort((a, b) => (a.dias ?? Infinity) - (b.dias ?? Infinity) || (b.cambio ?? b.creado ?? 0) - (a.cambio ?? a.creado ?? 0))
+    .slice(0, 5)
   const hechosMes = ps.filter((p) => p.estado === 'hecho' && p.cambio && new Date(p.cambio).getMonth() === new Date().getMonth() && new Date(p.cambio).getFullYear() === new Date().getFullYear()).length
+
+  const vm = resumenVentas(ventas, data, hoyLocal().slice(0, 7))
+  const nVentas = `${vm.ventas} ${vm.ventas === 1 ? 'venta' : 'ventas'}`
 
   const nombre = account?.user?.full_name?.split(' ')[0] || account?.user?.email?.split('@')[0]
   const hora = new Date().getHours()
@@ -103,9 +106,12 @@ export function Home({ go, account, admin }: { go: Go; account: AccountState | n
         )}
       </div>
 
-      <div className={`grid grid-cols-2 gap-4 ${admin ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
         {admin && <BigStat icon={ClipboardList} label="Pedidos pendientes" value={String(ps.length - count('hecho'))} sub={orders ? `${count('diseno')} en diseño · ${count('imprimiendo')} imprimiendo · ${hechosMes} hechos este mes` : 'Abre Pedidos una vez para verlos aquí'} />}
-        <BigStat icon={Scale} label="Filamento en stock" value={`${(total / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 })} kg`} sub={`${spools.length} bobinas`} />
+        <button className="text-left h-full" onClick={() => go('ventas')}>
+          <BigStat icon={HandCoins} label="Ganancia este mes" value={euro(vm.ganancia)} sub={vm.sinCobrar ? `${nVentas} · te deben ${euro(vm.porCobrar)}` : vm.ventas ? `${nVentas} · todo cobrado` : 'Apunta tus ventas para verla'} />
+        </button>
+        {!admin && <BigStat icon={Scale} label="Filamento en stock" value={`${(total / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 })} kg`} sub={`${spools.length} bobinas`} />}
         <BigStat icon={AlertTriangle} label="Poco stock" value={String(low.length)} sub={`≤ ${data.settings.lowStockThreshold} g`} tone={low.length ? 'warn' : undefined} />
         <BigStat icon={TrendingDown} label="Gasto en filamento este mes" value={euro(month?.eur ?? 0)} sub={`${month?.grams ?? 0} g · ${month?.prints ?? 0} impresiones`} />
       </div>
@@ -148,7 +154,7 @@ export function Home({ go, account, admin }: { go: Go; account: AccountState | n
                       {p.foto ? <img src={p.foto} alt="" className="w-8 h-8 rounded-md object-cover" /> : <span className="w-8 h-8 rounded-md bg-ink-700/60" />}
                       <span className="flex-1 min-w-0">
                         <span className="block truncate">{p.titulo || 'Sin título'}</span>
-                        <span className="block text-[11px] text-gray-500 truncate">{p.cliente || '—'} · {fecha(p.cambio ?? p.creado)}</span>
+                        <span className="block text-[11px] text-gray-500 truncate">{p.cliente || '—'}{p.dias === null ? ` · ${fecha(p.cambio ?? p.creado)}` : <span className={p.dias <= 1 ? 'text-accent-coral font-medium' : ''}>{p.dias < 0 ? ` · Atrasado, era ${textoPlazo(p.dias)}` : ` · Entregar ${textoPlazo(p.dias)}`}</span>}</span>
                       </span>
                       <span className="text-[11px] text-gray-400">{ORDER_STATES.find(([k]) => k === p.estado)?.[1] ?? p.estado}</span>
                     </li>

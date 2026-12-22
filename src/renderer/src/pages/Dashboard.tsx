@@ -27,19 +27,25 @@ import { monthlyStats } from '../../../shared/stats'
 import { euro } from '../components/PrintCheck'
 import { textColorFor, clampPct, barColor, isOpened, fmtGrams } from '../lib/ui'
 import type { AmsTray, Spool } from '../../../shared/types'
-import { sameRfid } from '../../../shared/ams-sync'
+import { WhichSpool } from '../components/WhichSpool'
+import { matchTrays } from '../../../shared/ams-sync'
 
 function AmsSlotCard({
   tray,
   spool,
   active,
   rfidOn,
+  many,
+  onPick,
   t
 }: {
   tray: AmsTray
   spool?: Spool
   active?: boolean
   rfidOn: boolean
+  /** Hay más de un AMS: la ranura dice de cuál es. */
+  many: boolean
+  onPick: (spoolId: string) => void
   t: (k: string, p?: Record<string, string | number>) => string
 }): React.JSX.Element {
   const hex = spool?.colorHex ?? tray.colorHex ?? '#ebe3d6'
@@ -47,12 +53,12 @@ function AmsSlotCard({
   const invPct = spool ? clampPct(spool.remainingG, spool.netWeightG) : null
   const rfidPct = rfidOn && tray.remainPercent !== undefined && tray.remainPercent >= 0 ? tray.remainPercent : null
   const pct = invPct ?? rfidPct
-  const label = spool ? `${spool.brand} ${spool.colorName}` : (tray.brand ?? tray.type)
+  const label = spool ? `${spool.brand} ${spool.colorName}` : (tray.unset ? 'Sin identificar' : tray.brand ?? tray.type)
   return (
     <div className={`card p-3 ${active ? 'ring-2 ring-bambu' : ''}`}>
       <div className="flex items-center justify-between mb-2">
         <span className="text-xs text-gray-500">
-          {t('dash.slot')} {tray.slot + 1}
+          {t('dash.slot')} {tray.slot + 1}{many ? ` · AMS ${tray.unit + 1}` : ''}
           {active && <span className="text-bambu"> ●</span>}
         </span>
         {tray.empty ? (
@@ -73,6 +79,7 @@ function AmsSlotCard({
           >
             {label}
           </div>
+          {!spool && <WhichSpool compact filament={{ type: tray.type, color: tray.colorHex }} onPick={onPick} />}
           {pct !== null && (
             <div className="mt-2">
               <div className="h-2 w-full rounded-full bg-ink-900 overflow-hidden">
@@ -80,7 +87,7 @@ function AmsSlotCard({
               </div>
               <div className="flex justify-between text-xs text-gray-500 mt-1">
                 {spool ? <span>{fmtGrams(spool.remainingG)}</span> : <span />}
-                <span>%{Math.round(pct)}</span>
+                <span>{Math.round(pct)} %</span>
               </div>
             </div>
           )}
@@ -99,7 +106,7 @@ function fmtMin(min: number, lang: string): string {
 }
 
 export function Dashboard(): React.JSX.Element {
-  const { data, ams } = useData()
+  const { data, ams, updateSpool } = useData()
   const { t, lang } = useI18n()
   const spools = data.spools.filter((s) => !s.archived)
 
@@ -117,43 +124,18 @@ export function Dashboard(): React.JSX.Element {
   )
   const cur = React.useMemo(() => monthlyStats(data, 1)[0], [data])
 
-  // AMS yuvalarını 0-3 olarak göster (unit 0)
-  const unit0 = ams.trays.filter((t) => t.unit === 0).sort((a, b) => a.slot - b.slot)
-  const slots: AmsTray[] = []
-  for (let i = 0; i < 4; i++) {
-    slots.push(unit0.find((t) => t.slot === i) ?? { unit: 0, slot: i, empty: true })
-  }
+  // Las 4 ranuras de cada AMS conectado, aunque estén vacías.
+  const units = [...new Set(ams.trays.map((tr) => tr.unit))].sort((a, b) => a - b)
+  const slots: AmsTray[] = (units.length ? units : [0]).flatMap((unit) =>
+    [0, 1, 2, 3].map((slot) => ams.trays.find((tr) => tr.unit === unit && tr.slot === slot) ?? { unit, slot, empty: true }))
 
-  // AMS yuvasını envanterdeki spool ile eşle: RFID → AMS yuva ataması → renk+tür yakınlığı
-  const hexRgb = (h?: string): [number, number, number] | null => {
-    if (!h) return null
-    const c = h.replace('#', '')
-    if (c.length < 6) return null
-    return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)]
-  }
-  const colorDist = (a?: string, b?: string): number => {
-    const x = hexRgb(a)
-    const y = hexRgb(b)
-    if (!x || !y) return Infinity
-    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2])
-  }
+  // Bobina de cada ranura: el mismo criterio que usa el inventario, para que nunca digan cosas distintas.
   const rfidOn = data.settings.rfidEnabled !== false
-  const matchSpool = (tr: AmsTray): Spool | undefined => {
-    if (tr.empty) return undefined
-    if (rfidOn && (tr.rfidUid || tr.spoolUuid)) {
-      const s = spools.find((sp) => sameRfid(sp, tr))
-      if (s) return s
-    }
-    const slot = spools.find((sp) => sp.amsUnit === tr.unit && sp.amsSlot === tr.slot)
-    if (slot) return slot
-    if (tr.type && tr.colorHex) {
-      // Mismo tipo y color parecido: primero la bobina ya abierta (la que se está gastando), no una precintada de 1000 g.
-      return spools
-        .filter((sp) => sp.remainingG > 0 && sp.type.toLowerCase() === tr.type!.toLowerCase() && colorDist(sp.colorHex, tr.colorHex) < 60)
-        .sort((a, b) => Number(isOpened(b)) - Number(isOpened(a)) || colorDist(a.colorHex, tr.colorHex) - colorDist(b.colorHex, tr.colorHex))[0]
-    }
-    return undefined
-  }
+  const bySlot = React.useMemo(() => {
+    const byId = new Map(data.spools.map((s) => [s.id, s]))
+    return new Map([...matchTrays(data.spools, ams.trays, rfidOn)].map(([id, tr]) => [tr, byId.get(id)]))
+  }, [data.spools, ams.trays, rfidOn])
+  const matchSpool = (tr: AmsTray): Spool | undefined => bySlot.get(tr)
 
   const ps = ams.print
   const activeTray = ps?.activeTray
@@ -209,11 +191,13 @@ export function Dashboard(): React.JSX.Element {
         <div className="grid grid-cols-4 gap-3">
           {slots.map((tray) => (
             <AmsSlotCard
-              key={tray.slot}
+              key={`${tray.unit}-${tray.slot}`}
               tray={tray}
               spool={matchSpool(tray)}
               active={isActive(tray)}
               rfidOn={rfidOn}
+              many={units.length > 1}
+              onPick={(id) => updateSpool(id, { amsUnit: tray.unit, amsSlot: tray.slot })}
               t={t}
             />
           ))}

@@ -131,10 +131,10 @@ export function SpoolModal({ open, onClose, editing }: Props): React.JSX.Element
 
   const save = (): void => {
     const payload = {
-      brand: isCustomBrand ? brand.replace(CUSTOM, '').trim() || 'Özel' : brand,
+      brand: isCustomBrand ? brand.replace(CUSTOM, '').trim() || 'Personalizado' : brand,
       material,
       type,
-      colorName: isCustomColor ? 'Özel' : colorName,
+      colorName: isCustomColor ? 'Personalizado' : colorName,
       colorHex,
       netWeightG: netWeight,
       remainingG: remaining,
@@ -143,12 +143,11 @@ export function SpoolModal({ open, onClose, editing }: Props): React.JSX.Element
       rfidUid: rfid.trim() || undefined,
       notes: notes.trim() || undefined,
       priceEUR: Number(price.replace(',', '.')) > 0 ? Math.round(Number(price.replace(',', '.')) * 100) / 100 : undefined,
-      temp,
-      amsUnit: editing?.amsUnit ?? null,
-      amsSlot: editing?.amsSlot ?? null
+      temp
     }
+    // Al editar no se toca la ranura: puede haber cambiado mientras la ficha estaba abierta.
     if (editing) updateSpool(editing.id, payload)
-    else addSpool(payload)
+    else addSpool({ ...payload, amsUnit: null, amsSlot: null })
     onClose()
   }
 

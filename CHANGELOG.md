@@ -2,6 +2,26 @@
 
 Cambios relevantes de Nuum Lab. Las versiones 0.0.x son versiones beta de la aplicación independiente Nuum Lab; no deben confundirse con las versiones históricas del proyecto de control de filamento del que procede parte del código.
 
+## [0.0.11] - 2026-12-22
+
+### Añadido
+- Pestaña Ventas: cobrado, coste real (con el filamento de las impresiones enlazadas), ganancia, plazos y lo que falta por cobrar. Se guarda en la cuenta y se combina entre PCs.
+- «Apuntar venta» en la calculadora y lista de pedidos hechos sin apuntar.
+- Hoja Ventas en la exportación a Excel y PDF.
+- Selector «¿Qué bobina es?» en Inventario y Panel; la elección se recuerda.
+- Pruebas `check:ams` y `check:ventas`, y `npm test` con todas.
+
+### Corregido
+- AMS: los mensajes parciales de la A1/P1 se suman al estado conocido en vez de sustituirlo.
+- AMS: el color 00000000 es «sin definir», no negro.
+- AMS: la bobina puesta a mano en una ranura ya no se quita si el color no coincide.
+- Bambu Cloud: se compara el color de la bobina usada, no el del proyecto, y PLA+/Silk/Matte cuentan como PLA.
+- Inicio: el resumen de Pedidos no llegaba a leerse nunca.
+- Calculadora: los cambios del otro PC ya no se pisan al guardar.
+- Sincronización: lo editado mientras se descarga la cuenta ya no se pierde.
+- Atajos Alt+número en la cuenta de administrador y kilos de la cabecera (sumaba bobinas archivadas).
+- Textos que seguían en turco.
+
 ## [0.0.10] - 2026-12-18
 
 ### Corregido
